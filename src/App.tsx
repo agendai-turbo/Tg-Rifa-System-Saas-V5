@@ -1,0 +1,49 @@
+import { Routes, Route, Navigate } from 'react-router-dom'
+import { HomePage }       from '@/pages/HomePage'
+import { RafflePage }     from '@/pages/RafflePage'
+import { LoginPage }      from '@/pages/admin/LoginPage'
+import { DashboardPage }  from '@/pages/admin/DashboardPage'
+import { RafflesPage }    from '@/pages/admin/RafflesPage'
+import { SettingsPage }   from '@/pages/admin/SettingsPage'
+import { CRMPage }        from '@/pages/admin/CRMPage'
+import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
+import { InstallPrompt }  from '@/components/ui/InstallPrompt'
+import { useSettingsContext } from '@/context/SettingsContext'
+import { useLogoFavicon } from '@/hooks/useLogoFavicon'
+
+function AppShell() {
+  const { settings } = useSettingsContext()
+
+  // Atualiza favicon + title dinamicamente com base nas settings da empresa
+  useLogoFavicon({
+    logoUrl:     settings.logo_url,
+    companyName: settings.company_name,
+  })
+
+  return (
+    <>
+      <Routes>
+        {/* Public */}
+        <Route path="/"          element={<HomePage />} />
+        <Route path="/rifa/:id"  element={<RafflePage />} />
+
+        {/* Admin */}
+        <Route path="/admin/login"      element={<LoginPage />} />
+        <Route path="/admin/dashboard"  element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
+        <Route path="/admin/raffles"    element={<ProtectedRoute><RafflesPage /></ProtectedRoute>} />
+        <Route path="/admin/crm"        element={<ProtectedRoute><CRMPage /></ProtectedRoute>} />
+        <Route path="/admin/settings"   element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
+
+        <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
+        <Route path="*"      element={<Navigate to="/" replace />} />
+      </Routes>
+
+      {/* PWA install prompt */}
+      <InstallPrompt />
+    </>
+  )
+}
+
+export default function App() {
+  return <AppShell />
+}

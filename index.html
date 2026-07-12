@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+
+    <!-- ── Viewport ── -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+
+    <!-- ── SEO básico ── -->
+    <title>Rifa Online — Concorra a Prêmios Incríveis</title>
+    <meta name="description" content="Participe de rifas online com segurança. Escolha seus números, pague via PIX e concorra a prêmios incríveis." />
+    <meta name="keywords" content="rifa online, sorteio, rifa digital, PIX, prêmios" />
+    <meta name="author" content="Rifa Online" />
+
+    <!-- ── PWA: Theme color ── -->
+    <meta name="theme-color" content="#F5581C" />
+    <meta name="msapplication-TileColor" content="#F5581C" />
+    <meta name="msapplication-navbutton-color" content="#F5581C" />
+
+    <!-- ── PWA: iOS / Safari ── -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Rifas" />
+    <link rel="apple-touch-icon" href="/icons/icon-152x152.png" />
+    <link rel="apple-touch-icon" sizes="72x72"   href="/icons/icon-72x72.png" />
+    <link rel="apple-touch-icon" sizes="96x96"   href="/icons/icon-96x96.png" />
+    <link rel="apple-touch-icon" sizes="128x128" href="/icons/icon-128x128.png" />
+    <link rel="apple-touch-icon" sizes="144x144" href="/icons/icon-144x144.png" />
+    <link rel="apple-touch-icon" sizes="152x152" href="/icons/icon-152x152.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="/icons/icon-192x192.png" />
+
+    <!-- ── PWA: Android / Chrome ── -->
+    <link rel="manifest" href="/manifest.json" />
+
+    <!-- ── Favicon ── -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" />
+
+    <!-- ── Open Graph ── -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Rifa Online — Concorra a Prêmios" />
+    <meta property="og:description" content="Participe de rifas online com segurança. Pague via PIX e concorra!" />
+    <meta property="og:image" content="/icons/icon-512x512.png" />
+
+    <!-- ── Preconnect para performance ── -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+
+    <!-- ── Prevent tap highlight on mobile ── -->
+    <style>
+      * { -webkit-tap-highlight-color: transparent; }
+      html { scroll-behavior: smooth; }
+      /* Prevent content jump from scrollbar */
+      html { scrollbar-gutter: stable; }
+      /* Safe area insets for notch devices */
+      body {
+        padding-top: env(safe-area-inset-top);
+        padding-bottom: env(safe-area-inset-bottom);
+        padding-left: env(safe-area-inset-left);
+        padding-right: env(safe-area-inset-right);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

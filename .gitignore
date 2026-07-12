@@ -1,0 +1,28 @@
+# ── Dependências ──────────────────────────────────────────────
+node_modules/
+
+# ── Build output ──────────────────────────────────────────────
+dist/
+dev-dist/
+
+# ── Variáveis de ambiente (NUNCA commitar o .env real) ────────
+.env
+.env.local
+.env.*.local
+
+# ── Editor ────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ── SO ────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── Logs ──────────────────────────────────────────────────────
+*.log
+npm-debug.log*
+
+# ── TypeScript cache ──────────────────────────────────────────
+*.tsbuildinfo

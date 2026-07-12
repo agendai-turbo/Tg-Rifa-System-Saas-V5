@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="152" height="152" viewBox="0 0 152 152">
+  <defs>
+    <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#FF6A2C;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#E8431A;stop-opacity:1" />
+    </linearGradient>
+    <clipPath id="clip">
+      <rect width="152" height="152" rx="33.44" />
+    </clipPath>
+  </defs>
+  <rect width="152" height="152" rx="33.44" fill="url(#grad)" />
+  <g clip-path="url(#clip)">
+    <!-- Ticket icon centered -->
+    <g transform="translate(76, 76)">
+      <!-- ticket body -->
+      <path d="M-42.56 -24.32 h85.12 v48.64 h-85.12 z" fill="none" stroke="white" stroke-width="6.08" stroke-linejoin="round"/>
+      <!-- left notch -->
+      <circle cx="-42.56" cy="0" r="9.88" fill="url(#grad)" stroke="white" stroke-width="4.56"/>
+      <!-- right notch -->
+      <circle cx="42.56" cy="0" r="9.88" fill="url(#grad)" stroke="white" stroke-width="4.56"/>
+      <!-- dashed line -->
+      <line x1="0" y1="-18.24" x2="0" y2="18.24" stroke="white" stroke-width="3.8000000000000003" stroke-dasharray="7.6000000000000005 6.08" opacity="0.7"/>
+    </g>
+  </g>
+</svg>
