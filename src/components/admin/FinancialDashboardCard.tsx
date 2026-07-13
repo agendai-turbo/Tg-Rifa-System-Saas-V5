@@ -6,7 +6,6 @@
  */
 import { useState, useCallback } from 'react'
 import { useDashboardFinancial, usePeriodFinancial } from '@/hooks/useFinancial'
-import { financialService } from '@/services/financialService'
 import { formatCurrency } from '@/lib/utils'
 import {
   TrendingUp,

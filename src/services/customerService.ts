@@ -194,7 +194,7 @@ export const customerService = {
         orders: customerOrders.map((o) => ({
           id:             o.id,
           raffle_id:      o.raffle_id,
-          raffle_name:    (o.raffles as { name: string } | null)?.name,
+          raffle_name:    (o.raffles as { name: string } | null)?.name ?? undefined,
           total_amount:   Number(o.total_amount),
           status:         o.status,
           created_at:     o.created_at,

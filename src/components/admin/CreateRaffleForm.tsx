@@ -46,6 +46,8 @@ export function CreateRaffleForm({ onCreated }: CreateRaffleFormProps) {
         total_numbers: total,
         draw_date:     drawDate,
         image_url:     null,
+        status:        'active',
+        closed_at:     null,
       })
 
       // 2. Se o operador selecionou uma imagem, faz o upload e atualiza
