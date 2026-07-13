@@ -16,8 +16,8 @@ export function RafflePage() {
   const { id } = useParams<{ id: string }>()
   const { raffle, loading: raffleLoading, error: raffleError } = useRaffle(id ?? '')
   const { tickets, loading: ticketsLoading, selectedNumbers, toggleNumber, clearSelection, quotaMap, setNumberQuota } =
-    useTickets(id ?? '')
-  const { createOrder } = useOrders()
+    useTickets(raffle?.id ?? '')
+  const { createOrder } = useOrders(raffle?.id)
   const { settings } = useSettingsContext()
 
   const [pixModal, setPixModal] = useState<{
