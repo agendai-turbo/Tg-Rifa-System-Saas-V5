@@ -30,8 +30,14 @@ export const orderService = {
   },
 
   async create(payload: CreateOrderPayload): Promise<Order> {
-    // 1. Upsert customer no CRM (cria ou atualiza nome pelo WhatsApp)
-    await customerService.upsert(payload.customer_name, payload.customer_whatsapp)
+    // 1. Upsert customer no CRM (cria ou atualiza nome pelo WhatsApp).
+    //    Isolado em try/catch: uma falha no CRM nunca deve bloquear o pedido.
+    try {
+      await customerService.upsert(payload.customer_name, payload.customer_whatsapp)
+    } catch (crmError) {
+      // Loga para diagnóstico mas não interrompe o fluxo de compra
+      console.warn('[CRM] Falha ao registrar cliente automaticamente:', crmError)
+    }
 
     // 2. Cria o pedido
     const { data: order, error: orderError } = await supabase
@@ -48,8 +54,8 @@ export const orderService = {
 
     if (orderError) throw orderError
 
-    // 3. Reserva os tickets
-    await ticketService.reserveTickets(payload.ticket_numbers, payload.raffle_id, order.id)
+    // 3. Reserva os tickets (com mapa de cotas se fornecido)
+    await ticketService.reserveTickets(payload.ticket_numbers, payload.raffle_id, order.id, payload.quota_map)
 
     return order
   },

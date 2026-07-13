@@ -1,15 +1,58 @@
-export type TicketStatus = 'available' | 'pending' | 'confirmed'
-export type OrderStatus  = 'pending' | 'confirmed' | 'canceled'
+export type TicketStatus  = 'available' | 'pending' | 'confirmed'
+export type OrderStatus   = 'pending' | 'confirmed' | 'canceled'
+export type RaffleStatus  = 'active' | 'closed'
+/** Fração da cota comprada: 50 = meia cota, 100 = cota inteira */
+export type TicketQuota   = 50 | 100
 
 export interface Raffle {
   id: string
+  slug: string | null        // ← URL amigável: DD-MM-AAAA-nome-da-acao
   name: string
   prize: string
+  prize_value: number | null // ← valor monetário do prêmio (custo) para cálculo financeiro
   ticket_price: number
   total_numbers: number
   draw_date: string
   image_url: string | null   // ← foto opcional da rifa
+  status: RaffleStatus       // ← 'active' | 'closed'
+  closed_at: string | null   // ← data/hora do encerramento manual
   created_at: string
+}
+
+// ── Financeiro ────────────────────────────────────────────────
+
+export interface RaffleFinancialSummary {
+  raffle_id: string
+  raffle_name: string
+  draw_date: string
+  total_numbers: number
+  ticket_price: number
+  prize_value: number | null
+  /** Números vendidos (tickets confirmados) */
+  sold_count: number
+  /** Total arrecadado (apenas pedidos confirmados) */
+  gross_revenue: number
+  /** Valor do prêmio deduzido (0 se não informado) */
+  prize_deduction: number
+  /** Lucro líquido = gross_revenue - prize_deduction */
+  net_profit: number
+  /** true = lucro, false = prejuízo */
+  is_profit: boolean
+}
+
+export interface PeriodFinancialSummary {
+  /** Total arrecadado no período (apenas pedidos confirmados) */
+  gross_revenue: number
+  /** Custo total dos prêmios no período */
+  prize_deduction: number
+  /** Lucro líquido do período */
+  net_profit: number
+  /** Quantidade de pedidos confirmados */
+  confirmed_orders: number
+  /** Quantidade de números vendidos confirmados */
+  sold_tickets: number
+  /** Detalhamento por rifa */
+  by_raffle: RaffleFinancialSummary[]
 }
 
 export interface Ticket {
@@ -18,6 +61,8 @@ export interface Ticket {
   number: number
   status: TicketStatus
   order_id: string | null
+  /** Cota comprada: 50 = meia cota | 100 = cota inteira (default: 100) */
+  quota: TicketQuota
 }
 
 export interface Order {
@@ -37,6 +82,8 @@ export interface CreateOrderPayload {
   raffle_id: string
   ticket_numbers: number[]
   total_amount: number
+  /** Mapa de número → cota escolhida. Se ausente, assume 100 para todos. */
+  quota_map?: Record<number, TicketQuota>
 }
 
 // ── CRM ──────────────────────────────────────────────────────

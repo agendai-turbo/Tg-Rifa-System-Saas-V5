@@ -1,12 +1,14 @@
 import { useState, useEffect, useCallback } from 'react'
 import { ticketService } from '@/services/ticketService'
-import type { Ticket } from '@/types'
+import type { Ticket, TicketQuota } from '@/types'
 
 export function useTickets(raffleId: string) {
   const [tickets, setTickets] = useState<Ticket[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selectedNumbers, setSelectedNumbers] = useState<number[]>([])
+  /** Mapa número → cota escolhida pelo cliente (50 ou 100) */
+  const [quotaMap, setQuotaMap] = useState<Record<number, TicketQuota>>({})
 
   const fetchTickets = useCallback(async () => {
     if (!raffleId) return
@@ -42,24 +44,85 @@ export function useTickets(raffleId: string) {
     }
   }, [raffleId, fetchTickets])
 
-  const toggleNumber = (number: number) => {
+  /**
+   * Verifica se um número ainda tem cota disponível considerando o quotaMap atual.
+   * Um número está disponível se:
+   * - Ainda não foi selecionado, OU
+   * - Já foi selecionado mas com quota=50 e a quantidade de cotas 50% selecionadas < 2
+   */
+  const isNumberAvailableForSelection = useCallback(
+    (number: number, quota: TicketQuota) => {
+      const ticket = tickets.find((t) => t.number === number)
+      if (!ticket || ticket.status !== 'available') return false
+
+      if (quota === 100) {
+        // Não pode selecionar 100% se o número já está selecionado
+        return !selectedNumbers.includes(number)
+      }
+
+      // Para 50%: conta quantas seleções de 50% já existem para esse número
+      const currentQuota = quotaMap[number]
+      if (!selectedNumbers.includes(number)) return true
+      // Já está selecionado — só faz sentido se estava em 100% (não pode duplicar)
+      return currentQuota === undefined
+    },
+    [tickets, selectedNumbers, quotaMap]
+  )
+
+  /**
+   * Define (ou redefine) a cota de um número já selecionado.
+   * Se o número não estava selecionado, seleciona-o com a cota fornecida.
+   */
+  const setNumberQuota = useCallback((number: number, quota: TicketQuota) => {
     const ticket = tickets.find((t) => t.number === number)
     if (!ticket || ticket.status !== 'available') return
 
     setSelectedNumbers((prev) =>
-      prev.includes(number) ? prev.filter((n) => n !== number) : [...prev, number]
+      prev.includes(number) ? prev : [...prev, number]
     )
-  }
+    setQuotaMap((prev) => ({ ...prev, [number]: quota }))
+  }, [tickets])
 
-  const clearSelection = () => setSelectedNumbers([])
+  /**
+   * Remove um número da seleção e limpa seu mapa de cota.
+   */
+  const deselectNumber = useCallback((number: number) => {
+    setSelectedNumbers((prev) => prev.filter((n) => n !== number))
+    setQuotaMap((prev) => {
+      const next = { ...prev }
+      delete next[number]
+      return next
+    })
+  }, [])
+
+  /**
+   * Toggle simples (para manter compatibilidade com o TicketGrid existente).
+   * Se o número já está selecionado, remove. Se não está, não faz nada
+   * (a seleção com cota é feita via setNumberQuota).
+   */
+  const toggleNumber = useCallback((number: number) => {
+    if (selectedNumbers.includes(number)) {
+      deselectNumber(number)
+    }
+    // A seleção de um novo número agora é feita pelo popup de cota no TicketGrid
+  }, [selectedNumbers, deselectNumber])
+
+  const clearSelection = useCallback(() => {
+    setSelectedNumbers([])
+    setQuotaMap({})
+  }, [])
 
   return {
     tickets,
     loading,
     error,
     selectedNumbers,
+    quotaMap,
     toggleNumber,
+    setNumberQuota,
+    deselectNumber,
     clearSelection,
+    isNumberAvailableForSelection,
     refresh: fetchTickets,
   }
 }

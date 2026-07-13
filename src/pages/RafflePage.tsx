@@ -15,7 +15,7 @@ import type { Order } from '@/types'
 export function RafflePage() {
   const { id } = useParams<{ id: string }>()
   const { raffle, loading: raffleLoading, error: raffleError } = useRaffle(id ?? '')
-  const { tickets, loading: ticketsLoading, selectedNumbers, toggleNumber, clearSelection } =
+  const { tickets, loading: ticketsLoading, selectedNumbers, toggleNumber, clearSelection, quotaMap, setNumberQuota } =
     useTickets(id ?? '')
   const { createOrder } = useOrders()
   const { settings } = useSettingsContext()
@@ -57,7 +57,11 @@ export function RafflePage() {
       customer_whatsapp: whatsapp,
       raffle_id: raffle.id,
       ticket_numbers: selectedNumbers,
-      total_amount: selectedNumbers.length * raffle.ticket_price,
+      total_amount: selectedNumbers.reduce((sum, n) => {
+        const quota = quotaMap[n] ?? 100
+        return sum + raffle.ticket_price * (quota / 100)
+      }, 0),
+      quota_map: quotaMap,
     })
     setPixModal({ open: true, order, numbers: [...selectedNumbers] })
     clearSelection()
@@ -127,7 +131,14 @@ export function RafflePage() {
         <TicketLegend />
 
         {/* ── Grid ── */}
-        <TicketGrid tickets={tickets} selectedNumbers={selectedNumbers} onToggle={toggleNumber} />
+        <TicketGrid
+          tickets={tickets}
+          selectedNumbers={selectedNumbers}
+          quotaMap={quotaMap}
+          ticketPrice={raffle.ticket_price}
+          onToggle={toggleNumber}
+          onSelectQuota={setNumberQuota}
+        />
 
         {/* Desktop checkout */}
         {selectedNumbers.length > 0 && (
@@ -136,6 +147,7 @@ export function RafflePage() {
               selectedNumbers={selectedNumbers}
               ticketPrice={raffle.ticket_price}
               raffleId={raffle.id}
+              quotaMap={quotaMap}
               onSubmit={handleCheckout}
               onClear={clearSelection}
             />
@@ -149,6 +161,7 @@ export function RafflePage() {
           selectedNumbers={selectedNumbers}
           ticketPrice={raffle.ticket_price}
           raffleId={raffle.id}
+          quotaMap={quotaMap}
           onSubmit={handleCheckout}
           onClear={clearSelection}
         />

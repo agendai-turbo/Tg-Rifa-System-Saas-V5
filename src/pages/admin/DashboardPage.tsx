@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { AdminLayout } from '@/components/admin/AdminLayout'
 import { OrderCard } from '@/components/admin/OrderCard'
 import { DrawPanel } from '@/components/admin/DrawPanel'
@@ -6,7 +7,7 @@ import { useOrders } from '@/hooks/useOrders'
 import { useRaffles } from '@/hooks/useRaffle'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { RefreshCw, ClipboardList, Trophy, ChevronDown } from 'lucide-react'
+import { RefreshCw, ClipboardList, Trophy, ChevronDown, Zap } from 'lucide-react'
 import type { OrderStatus } from '@/types'
 
 const filters: { value: OrderStatus | 'all'; label: string }[] = [
@@ -24,6 +25,7 @@ export function DashboardPage() {
   } = useOrders()
 
   const { raffles } = useRaffles()
+  const navigate = useNavigate()
   const [selectedRaffleId, setSelectedRaffleId] = useState<string>('')
 
   const countByStatus = (status: OrderStatus | 'all') =>
@@ -63,15 +65,26 @@ export function DashboardPage() {
         )}
 
         {/* ── Seção de Pedidos ── */}
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
           <h1 className="text-[22px] md:text-[26px] font-bold tracking-tight flex items-center gap-2 text-foreground">
             <ClipboardList className="w-5 h-5 md:w-6 md:h-6 text-primary" strokeWidth={1.75} />
             Pedidos
           </h1>
-          <Button variant="outline" size="sm" onClick={refresh} disabled={loading}>
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Atualizar
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => navigate('/admin/operator')}
+              className="gap-1.5"
+            >
+              <Zap className="w-3.5 h-3.5" strokeWidth={1.75} />
+              Criar Novo Bilhete
+            </Button>
+            <Button variant="outline" size="sm" onClick={refresh} disabled={loading}>
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Atualizar
+            </Button>
+          </div>
         </div>
 
         {/* ── Stats ── */}

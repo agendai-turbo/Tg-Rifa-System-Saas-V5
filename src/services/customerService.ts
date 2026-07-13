@@ -6,19 +6,57 @@ export const customerService = {
    * Upsert automático: chamado quando um cliente faz uma compra.
    * Se o WhatsApp já existe, atualiza o nome; caso contrário, cria.
    * Nunca sobrescreve `notes` para não perder anotações do operador.
+   *
+   * Estratégia defensiva:
+   *   1. Tenta upsert nativo do Supabase.
+   *   2. Se falhar (constraint anônima, RLS, etc.), faz select + insert/update manual.
    */
   async upsert(name: string, whatsapp: string): Promise<Customer> {
+    // Garante que o whatsapp está normalizado (apenas dígitos)
+    const normalizedWhatsapp = whatsapp.replace(/\D/g, '')
+    const trimmedName = name.trim()
+    const now = new Date().toISOString()
+
+    // Tentativa 1 — upsert nativo
     const { data, error } = await supabase
       .from('customers')
       .upsert(
-        { name, whatsapp, updated_at: new Date().toISOString() },
+        { name: trimmedName, whatsapp: normalizedWhatsapp, updated_at: now },
         { onConflict: 'whatsapp', ignoreDuplicates: false }
       )
       .select()
       .single()
 
-    if (error) throw error
-    return data
+    if (!error && data) return data
+
+    // Tentativa 2 — fallback manual: verifica se já existe e insere ou atualiza
+    const { data: existing } = await supabase
+      .from('customers')
+      .select('*')
+      .eq('whatsapp', normalizedWhatsapp)
+      .maybeSingle()
+
+    if (existing) {
+      // Atualiza o nome mantendo as notas do operador
+      const { data: updated, error: updateError } = await supabase
+        .from('customers')
+        .update({ name: trimmedName, updated_at: now })
+        .eq('whatsapp', normalizedWhatsapp)
+        .select()
+        .single()
+      if (updateError) throw updateError
+      return updated
+    }
+
+    // Não existe: insere como novo cliente
+    const { data: created, error: insertError } = await supabase
+      .from('customers')
+      .insert({ name: trimmedName, whatsapp: normalizedWhatsapp })
+      .select()
+      .single()
+
+    if (insertError) throw insertError
+    return created
   },
 
   /**
@@ -107,25 +145,64 @@ export const customerService = {
 
   /**
    * Retorna a visão completa do CRM: clientes + pedidos + tickets + rifa.
+   *
+   * Estratégia: dois SELECTs separados + merge em memória.
+   * Evita depender de FK automática entre customers ↔ orders no PostgREST,
+   * pois a ligação é por customer_whatsapp (texto) — sem join nativo.
    */
   async getCRMList(): Promise<Customer[]> {
-    const { data, error } = await supabase
+    // 1. Busca todos os clientes
+    const { data: customers, error: custErr } = await supabase
       .from('customers')
+      .select('*')
+      .order('created_at', { ascending: false })
+
+    if (custErr) throw custErr
+    if (!customers || customers.length === 0) return []
+
+    // 2. Busca todos os pedidos (com tickets e rifa associada)
+    const { data: orders, error: ordErr } = await supabase
+      .from('orders')
       .select(`
-        *,
-        orders:orders(
-          id,
-          raffle_id,
-          total_amount,
-          status,
-          created_at,
-          tickets(number),
-          raffles(name)
-        )
+        id,
+        raffle_id,
+        customer_whatsapp,
+        total_amount,
+        status,
+        created_at,
+        tickets(number),
+        raffles(name)
       `)
       .order('created_at', { ascending: false })
 
-    if (error) throw error
-    return (data ?? []) as Customer[]
+    if (ordErr) throw ordErr
+
+    // 3. Agrupa pedidos por whatsapp normalizado
+    const ordersByWhatsapp = new Map<string, typeof orders>()
+    for (const order of orders ?? []) {
+      const key = (order.customer_whatsapp ?? '').replace(/\D/g, '')
+      if (!ordersByWhatsapp.has(key)) ordersByWhatsapp.set(key, [])
+      ordersByWhatsapp.get(key)!.push(order)
+    }
+
+    // 4. Monta a lista de clientes com os pedidos agrupados
+    return customers.map((c) => {
+      const key = (c.whatsapp ?? '').replace(/\D/g, '')
+      const customerOrders = ordersByWhatsapp.get(key) ?? []
+      return {
+        ...c,
+        orders: customerOrders.map((o) => ({
+          id:             o.id,
+          raffle_id:      o.raffle_id,
+          raffle_name:    (o.raffles as { name: string } | null)?.name,
+          total_amount:   Number(o.total_amount),
+          status:         o.status,
+          created_at:     o.created_at,
+          ticket_numbers: ((o.tickets ?? []) as { number: number }[])
+            .map((t) => t.number)
+            .sort((a, b) => a - b),
+        })),
+      } as Customer
+    })
   },
 }

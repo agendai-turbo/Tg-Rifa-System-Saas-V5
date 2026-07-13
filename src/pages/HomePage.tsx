@@ -124,7 +124,7 @@ export function HomePage() {
                 </div>
 
                 <Button asChild className="w-full">
-                  <Link to={`/rifa/${raffle.id}`}>Ver números e participar</Link>
+                  <Link to={`/rifa/${raffle.slug ?? raffle.id}`}>Ver números e participar</Link>
                 </Button>
               </div>
             </div>

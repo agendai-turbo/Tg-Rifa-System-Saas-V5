@@ -1,40 +1,114 @@
 import { supabase } from '@/lib/supabase'
 import type { Raffle } from '@/types'
+import { generateRaffleSlug } from '@/lib/utils'
 
 // Bucket público criado via migration 003
 const BUCKET = 'raffle-images'
 
 export const raffleService = {
+  /** Retorna apenas rifas ativas (status = 'active') */
   async getAll(): Promise<Raffle[]> {
     const { data, error } = await supabase
       .from('raffles')
       .select('*')
+      .eq('status', 'active')
       .order('created_at', { ascending: false })
     if (error) throw error
     return data ?? []
   },
 
-  async getById(id: string): Promise<Raffle> {
+  /**
+   * Rifas encerradas: status = 'closed'
+   * (inclui as encerradas manualmente e as retrocompatíveis com draw_numbers)
+   */
+  async getFinished(): Promise<Raffle[]> {
     const { data, error } = await supabase
       .from('raffles')
       .select('*')
-      .eq('id', id)
-      .single()
+      .eq('status', 'closed')
+      .order('closed_at', { ascending: false })
     if (error) throw error
-    return data
+    return data ?? []
   },
 
-  async create(payload: Omit<Raffle, 'id' | 'created_at'>): Promise<Raffle> {
+  /**
+   * Encerra uma rifa manualmente.
+   * Grava status='closed' e closed_at = agora.
+   */
+  async close(id: string): Promise<Raffle> {
     const { data, error } = await supabase
       .from('raffles')
-      .insert(payload)
+      .update({ status: 'closed', closed_at: new Date().toISOString() })
+      .eq('id', id)
       .select()
       .single()
     if (error) throw error
     return data
   },
 
-  async update(id: string, payload: Partial<Omit<Raffle, 'id' | 'created_at'>>): Promise<Raffle> {
+  /**
+   * Restaura uma rifa encerrada de volta para ativa.
+   */
+  async reopen(id: string): Promise<Raffle> {
+    const { data, error } = await supabase
+      .from('raffles')
+      .update({ status: 'active', closed_at: null })
+      .eq('id', id)
+      .select()
+      .single()
+    if (error) throw error
+    return data
+  },
+
+  /**
+   * Busca rifa por slug (URL amigável) ou por id (fallback retrocompatível).
+   * Tenta slug primeiro; se não encontrar, tenta pelo id.
+   */
+  async getBySlugOrId(slugOrId: string): Promise<Raffle> {
+    // Tenta pelo slug primeiro
+    const { data: bySlug, error: slugError } = await supabase
+      .from('raffles')
+      .select('*')
+      .eq('slug', slugOrId)
+      .maybeSingle()
+
+    if (slugError) throw slugError
+    if (bySlug) return bySlug
+
+    // Fallback: busca pelo id (rifas antigas sem slug)
+    const { data: byId, error: idError } = await supabase
+      .from('raffles')
+      .select('*')
+      .eq('id', slugOrId)
+      .maybeSingle()
+
+    if (idError) throw idError
+    if (byId) return byId
+
+    throw new Error('Rifa não encontrada.')
+  },
+
+  async create(payload: Omit<Raffle, 'id' | 'slug' | 'created_at'>): Promise<Raffle> {
+    const slug = generateRaffleSlug(payload.name)
+
+    const { data, error } = await supabase
+      .from('raffles')
+      .insert({ ...payload, slug })
+      .select()
+      .single()
+    if (error) throw error
+    return data
+  },
+
+  async delete(id: string): Promise<void> {
+    const { error } = await supabase
+      .from('raffles')
+      .delete()
+      .eq('id', id)
+    if (error) throw error
+  },
+
+  async update(id: string, payload: Partial<Omit<Raffle, 'id' | 'slug' | 'created_at'>>): Promise<Raffle> {
     const { data, error } = await supabase
       .from('raffles')
       .update(payload)

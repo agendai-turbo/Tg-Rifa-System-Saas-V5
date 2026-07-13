@@ -6,6 +6,8 @@ import { DashboardPage }  from '@/pages/admin/DashboardPage'
 import { RafflesPage }    from '@/pages/admin/RafflesPage'
 import { SettingsPage }   from '@/pages/admin/SettingsPage'
 import { CRMPage }        from '@/pages/admin/CRMPage'
+import { OperatorPage }   from '@/pages/admin/OperatorPage'
+import { FinancialPage }  from '@/pages/admin/FinancialPage'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { InstallPrompt }  from '@/components/ui/InstallPrompt'
 import { useSettingsContext } from '@/context/SettingsContext'
@@ -31,7 +33,9 @@ function AppShell() {
         <Route path="/admin/login"      element={<LoginPage />} />
         <Route path="/admin/dashboard"  element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
         <Route path="/admin/raffles"    element={<ProtectedRoute><RafflesPage /></ProtectedRoute>} />
+        <Route path="/admin/operator"   element={<ProtectedRoute><OperatorPage /></ProtectedRoute>} />
         <Route path="/admin/crm"        element={<ProtectedRoute><CRMPage /></ProtectedRoute>} />
+        <Route path="/admin/financial"  element={<ProtectedRoute><FinancialPage /></ProtectedRoute>} />
         <Route path="/admin/settings"   element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
 
         <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />

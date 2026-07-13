@@ -3,12 +3,15 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { formatCurrency } from '@/lib/utils'
-import { X } from 'lucide-react'
+import { X, Percent } from 'lucide-react'
+import type { TicketQuota } from '@/types'
 
 interface CheckoutFormProps {
   selectedNumbers: number[]
   ticketPrice: number
   raffleId: string
+  /** Mapa número → cota escolhida (50 ou 100). Se ausente, assume 100 para todos. */
+  quotaMap?: Record<number, TicketQuota>
   onSubmit: (name: string, whatsapp: string) => Promise<void>
   onClear: () => void
 }
@@ -16,6 +19,7 @@ interface CheckoutFormProps {
 export function CheckoutForm({
   selectedNumbers,
   ticketPrice,
+  quotaMap = {},
   onSubmit,
   onClear,
 }: CheckoutFormProps) {
@@ -24,7 +28,14 @@ export function CheckoutForm({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
-  const total = selectedNumbers.length * ticketPrice
+  /** Total calculado respeitando as cotas de cada número */
+  const total = selectedNumbers.reduce((sum, n) => {
+    const quota = quotaMap[n] ?? 100
+    return sum + ticketPrice * (quota / 100)
+  }, 0)
+
+  const count50  = selectedNumbers.filter((n) => (quotaMap[n] ?? 100) === 50).length
+  const count100 = selectedNumbers.filter((n) => (quotaMap[n] ?? 100) === 100).length
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -57,6 +68,15 @@ export function CheckoutForm({
               <p className="text-[12px] uppercase tracking-[0.04em] text-muted-foreground">
                 {selectedNumbers.length} número{selectedNumbers.length > 1 ? 's' : ''} selecionado{selectedNumbers.length > 1 ? 's' : ''}
               </p>
+              {/* Detalhes das cotas quando há misto */}
+              {count50 > 0 && (
+                <p className="text-[11px] text-muted-foreground flex items-center gap-1 mt-0.5">
+                  <Percent className="w-2.5 h-2.5" strokeWidth={2} />
+                  {count100 > 0 && <span>{count100}× cota inteira</span>}
+                  {count100 > 0 && count50 > 0 && <span className="opacity-40">·</span>}
+                  {count50 > 0 && <span className="text-[#F5B92F]">{count50}× meia cota</span>}
+                </p>
+              )}
               <p className="text-[22px] font-bold text-primary leading-tight">
                 {formatCurrency(total)}
               </p>

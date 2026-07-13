@@ -1,5 +1,5 @@
 import { Link, useNavigate, useLocation } from 'react-router-dom'
-import { LayoutDashboard, Ticket, Settings, Users, LogOut, Menu, X } from 'lucide-react'
+import { LayoutDashboard, Ticket, Settings, Users, LogOut, Menu, X, Zap, DollarSign } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { Button }              from '@/components/ui/button'
 import { useAuth }             from '@/hooks/useAuth'
@@ -7,10 +7,12 @@ import { useSettingsContext }  from '@/context/SettingsContext'
 import { cn }                  from '@/lib/utils'
 
 const navItems = [
-  { to: '/admin/dashboard', label: 'Dashboard',      icon: LayoutDashboard },
-  { to: '/admin/raffles',   label: 'Rifas',           icon: Ticket },
-  { to: '/admin/crm',       label: 'Clientes (CRM)',  icon: Users },
-  { to: '/admin/settings',  label: 'Configurações',   icon: Settings },
+  { to: '/admin/dashboard',  label: 'Dashboard',      icon: LayoutDashboard },
+  { to: '/admin/raffles',    label: 'Rifas',           icon: Ticket },
+  { to: '/admin/operator',   label: 'Modo Operador',   icon: Zap },
+  { to: '/admin/crm',        label: 'Clientes (CRM)',  icon: Users },
+  { to: '/admin/financial',  label: 'Financeiro',      icon: DollarSign },
+  { to: '/admin/settings',   label: 'Configurações',   icon: Settings },
 ]
 
 export function AdminLayout({ children }: { children: React.ReactNode }) {

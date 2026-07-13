@@ -17,11 +17,13 @@ drop table if exists public.settings cascade;
 -- ============================================================
 create table public.raffles (
   id            uuid        primary key default gen_random_uuid(),
+  slug          text        unique,
   name          text        not null,
   prize         text        not null,
   ticket_price  numeric(10,2) not null,
   total_numbers integer     not null,
   draw_date     date        not null,
+  image_url     text        default null,
   created_at    timestamptz not null default now()
 );
 

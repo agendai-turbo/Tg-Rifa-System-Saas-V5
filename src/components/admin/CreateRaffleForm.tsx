@@ -14,6 +14,7 @@ interface CreateRaffleFormProps {
 export function CreateRaffleForm({ onCreated }: CreateRaffleFormProps) {
   const [name,         setName]         = useState('')
   const [prize,        setPrize]        = useState('')
+  const [prizeValue,   setPrizeValue]   = useState('')
   const [ticketPrice,  setTicketPrice]  = useState('')
   const [totalNumbers, setTotalNumbers] = useState('')
   const [drawDate,     setDrawDate]     = useState('')
@@ -40,6 +41,7 @@ export function CreateRaffleForm({ onCreated }: CreateRaffleFormProps) {
       const raffle = await raffleService.create({
         name,
         prize,
+        prize_value:   prizeValue ? parseFloat(prizeValue) : null,
         ticket_price:  parseFloat(ticketPrice),
         total_numbers: total,
         draw_date:     drawDate,
@@ -54,9 +56,8 @@ export function CreateRaffleForm({ onCreated }: CreateRaffleFormProps) {
 
       // 3. Gera os tickets
       await ticketService.generateTickets(raffle.id, total)
-
       // Reset
-      setName(''); setPrize(''); setTicketPrice('')
+      setName(''); setPrize(''); setPrizeValue(''); setTicketPrice('')
       setTotalNumbers(''); setDrawDate(''); setImageFile(null)
       onCreated()
     } catch (e) {
@@ -131,6 +132,20 @@ export function CreateRaffleForm({ onCreated }: CreateRaffleFormProps) {
               value={totalNumbers}
               onChange={(e) => setTotalNumbers(e.target.value)}
               required
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="prize-value">
+              Valor do prêmio (R$) <span className="text-muted-foreground font-normal">— opcional, para cálculo financeiro</span>
+            </Label>
+            <Input
+              id="prize-value"
+              placeholder="Ex: 1500,00"
+              type="number"
+              min="0"
+              step="0.01"
+              value={prizeValue}
+              onChange={(e) => setPrizeValue(e.target.value)}
             />
           </div>
           <div className="space-y-2 sm:col-span-2">

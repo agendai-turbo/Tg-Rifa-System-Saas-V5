@@ -225,17 +225,9 @@ export function CRMPage() {
                         Sem participações registradas.
                       </p>
                     ) : (
-                      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                      (orders as any[]).map((order: {
-                        id: string
-                        status: string
-                        total_amount: number
-                        created_at: string
-                        tickets: { number: number }[]
-                        raffles: { name: string } | null
-                      }) => {
-                        const numbers = (order.tickets ?? [])
-                          .map((t) => t.number)
+                      (orders as import('@/types').CustomerOrder[]).map((order) => {
+                        const numbers = (order.ticket_numbers ?? [])
+                          .slice()
                           .sort((a: number, b: number) => a - b)
 
                         const statusMap: Record<string, { label: string; variant: 'warning' | 'success' | 'destructive' | 'secondary' }> = {
@@ -252,7 +244,7 @@ export function CRMPage() {
                           >
                             <div className="flex items-center justify-between gap-2">
                               <p className="text-[13px] font-medium text-foreground">
-                                {order.raffles?.name ?? 'Rifa'}
+                                {order.raffle_name ?? 'Rifa'}
                               </p>
                               <Badge variant={s.variant} className="text-[11px]">{s.label}</Badge>
                             </div>

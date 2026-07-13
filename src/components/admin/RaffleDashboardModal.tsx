@@ -1,0 +1,526 @@
+/**
+ * RaffleDashboardModal
+ * Dashboard completa da ação para o operador:
+ *  - Grid interativo com número em cada célula (verde=confirmado, amarelo=pendente, vermelho=disponível)
+ *  - Clique no número → popover com dados do comprador
+ *  - Resumo: confirmados / pendentes / disponíveis
+ *  - Lista de pedidos com números em destaque, WhatsApp, data/hora
+ *  - Geração de PDF com tabela numerada, logo e timestamp
+ */
+import { useState } from 'react'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Badge }  from '@/components/ui/badge'
+import { useTickets } from '@/hooks/useTickets'
+import { useOrders  } from '@/hooks/useOrders'
+import { useSettingsContext } from '@/context/SettingsContext'
+import { formatCurrency, formatDate } from '@/lib/utils'
+import {
+  MessageCircle,
+  FileDown,
+  CheckCircle2,
+  Clock,
+  CircleDot,
+  LayoutGrid,
+  ListOrdered,
+  X,
+} from 'lucide-react'
+import type { Raffle, Order } from '@/types'
+
+// ─── helpers ─────────────────────────────────────────────────────────────────
+
+function formatDateTime(isoStr: string): string {
+  return new Intl.DateTimeFormat('pt-BR', {
+    day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  }).format(new Date(isoStr))
+}
+
+function whatsappLink(phone: string, name: string): string {
+  const cleaned = phone.replace(/\D/g, '')
+  const msg = encodeURIComponent(`Olá ${name}! Entrando em contato sobre sua participação na rifa.`)
+  return `https://wa.me/${cleaned}?text=${msg}`
+}
+
+// ─── BuyerPopover ─────────────────────────────────────────────────────────────
+// Pequeno card flutuante que aparece ao clicar num número ocupado
+
+interface BuyerPopoverProps {
+  number: number
+  order:  Order
+  onClose: () => void
+}
+
+function BuyerPopover({ number, order, onClose }: BuyerPopoverProps) {
+  return (
+    <div className="absolute z-50 left-1/2 -translate-x-1/2 top-[calc(100%+6px)] w-[220px] rounded-xl border border-white/10 bg-[#1a1a2e] shadow-xl p-3 space-y-2">
+      {/* seta */}
+      <div className="absolute -top-[6px] left-1/2 -translate-x-1/2 w-3 h-3 rotate-45 bg-[#1a1a2e] border-l border-t border-white/10" />
+
+      <div className="flex items-center justify-between">
+        <span className="text-[13px] font-bold text-blue-400">#{number}</span>
+        <button onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors">
+          <X className="w-3.5 h-3.5" strokeWidth={2} />
+        </button>
+      </div>
+
+      <div className="space-y-0.5">
+        <p className="text-[13px] font-semibold text-foreground leading-snug">{order.customer_name}</p>
+        <p className="text-[11px] text-muted-foreground">{order.customer_whatsapp}</p>
+        <p className="text-[10px] text-muted-foreground">{formatDateTime(order.created_at)}</p>
+      </div>
+
+      <div className="flex items-center justify-between pt-1">
+        <Badge variant={order.status === 'confirmed' ? 'success' : 'warning'} className="text-[10px]">
+          {order.status === 'confirmed' ? 'Confirmado' : 'Pendente'}
+        </Badge>
+        <a
+          href={whatsappLink(order.customer_whatsapp, order.customer_name)}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-6 px-2 text-[10px] border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10"
+          >
+            <MessageCircle className="w-3 h-3 mr-1" strokeWidth={1.75} />
+            WhatsApp
+          </Button>
+        </a>
+      </div>
+    </div>
+  )
+}
+
+// ─── TicketCell ───────────────────────────────────────────────────────────────
+
+interface TicketCellProps {
+  number:    number
+  status:    'confirmed' | 'pending' | 'available'
+  order?:    Order
+  isActive:  boolean
+  onToggle:  (n: number) => void
+  onClose:   () => void
+}
+
+function TicketCell({ number, status, order, isActive, onToggle, onClose }: TicketCellProps) {
+  const colorClass =
+    status === 'confirmed' ? 'bg-emerald-500 border-emerald-400/40 text-white hover:bg-emerald-400'
+    : status === 'pending'  ? 'bg-yellow-400 border-yellow-300/40 text-black hover:bg-yellow-300'
+    :                         'bg-red-500/70 border-red-400/20 text-white/70 hover:bg-red-500/90'
+
+  const isTaken = status !== 'available'
+
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => isTaken ? onToggle(number) : undefined}
+        className={[
+          'w-full aspect-square rounded-md border text-[10px] font-bold leading-none',
+          'flex items-center justify-center transition-all duration-100',
+          colorClass,
+          isTaken ? 'cursor-pointer' : 'cursor-default',
+          isActive ? 'ring-2 ring-white ring-offset-1 ring-offset-black scale-110 z-10' : '',
+        ].join(' ')}
+        aria-label={`Número ${number} – ${status}`}
+      >
+        {number}
+      </button>
+
+      {isActive && order && (
+        <BuyerPopover number={number} order={order} onClose={onClose} />
+      )}
+    </div>
+  )
+}
+
+// ─── InteractiveTicketGrid ────────────────────────────────────────────────────
+
+interface InteractiveTicketGridProps {
+  total:        number
+  confirmedSet: Set<number>
+  pendingSet:   Set<number>
+  /** Mapa número → pedido (para os números ocupados) */
+  numberToOrder: Map<number, Order>
+}
+
+function InteractiveTicketGrid({
+  total, confirmedSet, pendingSet, numberToOrder,
+}: InteractiveTicketGridProps) {
+  const [activeNumber, setActiveNumber] = useState<number | null>(null)
+
+  const handleToggle = (n: number) => {
+    setActiveNumber((prev) => (prev === n ? null : n))
+  }
+
+  return (
+    // grid fixo de 10 colunas — cada célula se adapta à largura disponível
+    <div
+      className="grid gap-[3px] p-3 rounded-xl bg-black/20 border border-white/6"
+      style={{ gridTemplateColumns: 'repeat(10, 1fr)' }}
+      // fechar popover ao clicar fora
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest('button[aria-label]') === null) {
+          setActiveNumber(null)
+        }
+      }}
+    >
+      {Array.from({ length: total }, (_, i) => {
+        const status: 'confirmed' | 'pending' | 'available' =
+          confirmedSet.has(i) ? 'confirmed'
+          : pendingSet.has(i) ? 'pending'
+          : 'available'
+
+        return (
+          <TicketCell
+            key={i}
+            number={i}
+            status={status}
+            order={numberToOrder.get(i)}
+            isActive={activeNumber === i}
+            onToggle={handleToggle}
+            onClose={() => setActiveNumber(null)}
+          />
+        )
+      })}
+    </div>
+  )
+}
+
+// ─── GridLegend ──────────────────────────────────────────────────────────────
+
+function GridLegend() {
+  return (
+    <div className="flex flex-wrap gap-4 text-[11px] text-muted-foreground">
+      <span className="flex items-center gap-1.5">
+        <span className="w-3 h-3 rounded-[2px] bg-emerald-500 inline-block" />
+        Confirmado
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="w-3 h-3 rounded-[2px] bg-yellow-400 inline-block" />
+        Pendente
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="w-3 h-3 rounded-[2px] bg-red-500/70 inline-block" />
+        Disponível
+      </span>
+      <span className="flex items-center gap-1.5 text-blue-400/80">
+        Clique no número para ver o comprador
+      </span>
+    </div>
+  )
+}
+
+// ─── Componente principal ─────────────────────────────────────────────────────
+
+interface Props {
+  raffle:  Raffle
+  open:    boolean
+  onClose: () => void
+}
+
+export function RaffleDashboardModal({ raffle, open, onClose }: Props) {
+  const { tickets, loading: ticketsLoading } = useTickets(raffle.id)
+  const { allOrders, loading: ordersLoading } = useOrders(raffle.id)
+  const { settings } = useSettingsContext()
+
+  // ── Derived data ─────────────────────────────────────────────────────────────
+  const confirmedSet = new Set(
+    tickets.filter((t) => t.status === 'confirmed').map((t) => t.number)
+  )
+  const pendingSet = new Set(
+    tickets.filter((t) => t.status === 'pending').map((t) => t.number)
+  )
+
+  const confirmedCount = confirmedSet.size
+  const pendingCount   = pendingSet.size
+  const availableCount = raffle.total_numbers - confirmedCount - pendingCount
+
+  const activeOrders = allOrders.filter((o) => o.status !== 'canceled')
+
+  // Mapa: número do ticket → pedido (para o popover do grid)
+  const numberToOrder = new Map<number, Order>()
+  activeOrders.forEach((order) => {
+    ;(order.tickets ?? []).forEach((t) => {
+      numberToOrder.set(t.number, order)
+    })
+  })
+
+  const loading = ticketsLoading || ordersLoading
+
+  // ── PDF ───────────────────────────────────────────────────────────────────────
+  const handleGeneratePDF = () => {
+    const now = new Intl.DateTimeFormat('pt-BR', {
+      day: '2-digit', month: '2-digit', year: 'numeric',
+      hour: '2-digit', minute: '2-digit',
+    }).format(new Date())
+
+    const logoHtml = settings.logo_url
+      ? `<img src="${settings.logo_url}" alt="Logo" style="max-height:64px;max-width:200px;object-fit:contain;" />`
+      : `<span style="font-size:22px;font-weight:700;color:#f97316;">${settings.company_name || 'Rifa Online'}</span>`
+
+    const rows = activeOrders.flatMap((order) => {
+      const nums = (order.tickets ?? []).map((t) => t.number).sort((a, b) => a - b)
+      if (nums.length === 0) return []
+      return nums.map((num, idx) => `
+        <tr>
+          <td style="padding:6px 10px;border:1px solid #e5e7eb;text-align:center;">${num}</td>
+          ${idx === 0
+            ? `<td rowspan="${nums.length}" style="padding:6px 10px;border:1px solid #e5e7eb;vertical-align:middle;">${order.customer_name}</td>
+               <td rowspan="${nums.length}" style="padding:6px 10px;border:1px solid #e5e7eb;vertical-align:middle;text-align:center;">
+                 <span style="font-weight:600;color:${order.status === 'confirmed' ? '#059669' : '#d97706'};">
+                   ${order.status === 'confirmed' ? 'PAGO' : 'Pendente'}
+                 </span>
+               </td>
+               <td rowspan="${nums.length}" style="padding:6px 10px;border:1px solid #e5e7eb;vertical-align:middle;">${formatDateTime(order.created_at)}</td>`
+            : ''
+          }
+        </tr>`)
+    }).join('')
+
+    const html = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Relatório – ${raffle.name}</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', Arial, sans-serif; color: #111; background: #fff; }
+    .hero { background: #111827; color: #fff; padding: 28px 32px; display: flex; align-items: center; justify-content: space-between; }
+    .hero-info h1 { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+    .hero-info p  { font-size: 13px; color: #9ca3af; }
+    .body { padding: 24px 32px; }
+    .meta { display: flex; gap: 24px; margin-bottom: 20px; flex-wrap: wrap; }
+    .meta-item { font-size: 13px; color: #374151; }
+    .meta-item strong { display: block; font-size: 11px; text-transform: uppercase; color: #6b7280; letter-spacing: .04em; margin-bottom: 2px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+    thead th { background: #f3f4f6; padding: 8px 10px; border: 1px solid #e5e7eb; text-align: left; font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #6b7280; }
+    tbody tr:nth-child(even) td { background: #f9fafb; }
+    .summary { display: flex; gap: 16px; margin-top: 24px; flex-wrap: wrap; }
+    .summary-card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px 18px; flex: 1; min-width: 140px; }
+    .summary-card .label { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #6b7280; margin-bottom: 4px; }
+    .summary-card .value { font-size: 22px; font-weight: 700; }
+    .footer { margin-top: 24px; padding-top: 16px; border-top: 1px solid #e5e7eb; font-size: 11px; color: #9ca3af; text-align: right; }
+  </style>
+</head>
+<body>
+  <div class="hero">
+    ${logoHtml}
+    <div class="hero-info" style="text-align:right;">
+      <h1>${raffle.name}</h1>
+      <p>Prêmio: ${raffle.prize}</p>
+    </div>
+  </div>
+  <div class="body">
+    <div class="meta">
+      <div class="meta-item"><strong>Sorteio</strong>${formatDate(raffle.draw_date)}</div>
+      <div class="meta-item"><strong>Total de números</strong>${raffle.total_numbers}</div>
+      <div class="meta-item"><strong>Valor por número</strong>${formatCurrency(raffle.ticket_price)}</div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Número</th><th>Nome</th><th>Status</th><th>Data e Hora</th>
+        </tr>
+      </thead>
+      <tbody>${rows || '<tr><td colspan="4" style="text-align:center;padding:16px;color:#9ca3af;">Nenhum pedido registrado.</td></tr>'}</tbody>
+    </table>
+    <div class="summary">
+      <div class="summary-card">
+        <div class="label">Confirmados</div>
+        <div class="value" style="color:#059669;">${confirmedCount}</div>
+      </div>
+      <div class="summary-card">
+        <div class="label">Pendentes</div>
+        <div class="value" style="color:#d97706;">${pendingCount}</div>
+      </div>
+      <div class="summary-card">
+        <div class="label">Disponíveis</div>
+        <div class="value" style="color:#6b7280;">${availableCount}</div>
+      </div>
+    </div>
+    <div class="footer">Relatório gerado em: ${now}</div>
+  </div>
+</body>
+</html>`
+
+    const win = window.open('', '_blank', 'width=900,height=700')
+    if (!win) return
+    win.document.write(html)
+    win.document.close()
+    win.focus()
+    setTimeout(() => win.print(), 600)
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="max-w-2xl w-full mx-auto max-h-[92dvh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="text-foreground flex items-center gap-2 text-[16px]">
+            <LayoutGrid className="w-4 h-4 text-primary shrink-0" strokeWidth={1.75} />
+            {raffle.name}
+          </DialogTitle>
+          <DialogDescription>
+            Prêmio: {raffle.prize} · Sorteio: {formatDate(raffle.draw_date)}
+          </DialogDescription>
+        </DialogHeader>
+
+        {loading ? (
+          <div className="flex justify-center py-10">
+            <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : (
+          <div className="space-y-5 pt-1">
+
+            {/* ── 1. Grid interativo ── */}
+            <section className="space-y-2">
+              <h3 className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
+                Mapa de Números
+              </h3>
+              <InteractiveTicketGrid
+                total={raffle.total_numbers}
+                confirmedSet={confirmedSet}
+                pendingSet={pendingSet}
+                numberToOrder={numberToOrder}
+              />
+              <GridLegend />
+            </section>
+
+            <div className="h-px bg-white/6" />
+
+            {/* ── 2. Resumo ── */}
+            <section>
+              <h3 className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground mb-3">
+                Resumo
+              </h3>
+              <div className="grid grid-cols-3 gap-3">
+                <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-center">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 mx-auto mb-1" strokeWidth={1.75} />
+                  <p className="text-[22px] font-bold text-emerald-400">{confirmedCount}</p>
+                  <p className="text-[10px] text-muted-foreground mt-0.5">Confirmados</p>
+                </div>
+                <div className="rounded-xl border border-yellow-400/20 bg-yellow-400/5 p-3 text-center">
+                  <Clock className="w-4 h-4 text-yellow-400 mx-auto mb-1" strokeWidth={1.75} />
+                  <p className="text-[22px] font-bold text-yellow-400">{pendingCount}</p>
+                  <p className="text-[10px] text-muted-foreground mt-0.5">Pend. Pagamento</p>
+                </div>
+                <div className="rounded-xl border border-white/6 bg-white/3 p-3 text-center">
+                  <CircleDot className="w-4 h-4 text-muted-foreground mx-auto mb-1" strokeWidth={1.75} />
+                  <p className="text-[22px] font-bold text-muted-foreground">{availableCount}</p>
+                  <p className="text-[10px] text-muted-foreground mt-0.5">Disponíveis</p>
+                </div>
+              </div>
+            </section>
+
+            <div className="h-px bg-white/6" />
+
+            {/* ── 3. Lista de pedidos ── */}
+            <section className="space-y-3">
+              <h3 className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground flex items-center gap-1.5">
+                <ListOrdered className="w-3.5 h-3.5" strokeWidth={1.75} />
+                Bilhetes Comprados ({activeOrders.length})
+              </h3>
+
+              {activeOrders.length === 0 ? (
+                <p className="text-[13px] text-muted-foreground text-center py-6">
+                  Nenhum pedido registrado ainda.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {activeOrders.map((order) => {
+                    const nums = (order.tickets ?? [])
+                      .map((t) => t.number)
+                      .sort((a, b) => a - b)
+
+                    return (
+                      <div
+                        key={order.id}
+                        className="rounded-xl border border-white/6 bg-card p-4 space-y-3"
+                      >
+                        {/* Números em destaque */}
+                        <div className="flex flex-wrap gap-1.5">
+                          {nums.map((n) => (
+                            <span
+                              key={n}
+                              className="text-[15px] font-bold text-blue-400 bg-blue-400/10 border border-blue-400/20 rounded-md px-2 py-0.5 leading-tight"
+                            >
+                              {n}
+                            </span>
+                          ))}
+                          {nums.length === 0 && (
+                            <span className="text-[12px] text-muted-foreground italic">sem tickets</span>
+                          )}
+                        </div>
+
+                        {/* Infos do cliente */}
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="space-y-0.5 min-w-0">
+                            <p className="text-[14px] font-semibold text-foreground truncate">
+                              {order.customer_name}
+                            </p>
+                            <p className="text-[12px] text-muted-foreground">
+                              {order.customer_whatsapp}
+                            </p>
+                            <p className="text-[11px] text-muted-foreground">
+                              {formatDateTime(order.created_at)}
+                            </p>
+                          </div>
+
+                          <div className="flex flex-col items-end gap-2 shrink-0">
+                            <Badge
+                              variant={order.status === 'confirmed' ? 'success' : 'warning'}
+                              className="text-[10px]"
+                            >
+                              {order.status === 'confirmed' ? 'Confirmado' : 'Pendente'}
+                            </Badge>
+                            <a
+                              href={whatsappLink(order.customer_whatsapp, order.customer_name)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="h-7 px-2 text-[11px] border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10"
+                              >
+                                <MessageCircle className="w-3 h-3 mr-1" strokeWidth={1.75} />
+                                WhatsApp
+                              </Button>
+                            </a>
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+
+            <div className="h-px bg-white/6" />
+
+            {/* ── 4. PDF ── */}
+            <div className="flex justify-end">
+              <Button type="button" onClick={handleGeneratePDF} className="gap-2">
+                <FileDown className="w-4 h-4" strokeWidth={1.75} />
+                Gerar PDF / Imprimir
+              </Button>
+            </div>
+
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
