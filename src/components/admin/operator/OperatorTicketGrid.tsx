@@ -18,7 +18,7 @@ interface OperatorTicketGridProps {
   quotaMap?: Record<number, TicketQuota>
   ticketPrice?: number
   onToggle: (number: number) => void
-  onSetQuota?: (number: number, quota: TicketQuota) => void
+  onSetQuota?: (number: number, quota: TicketQuota | 'custom', customAmount?: number) => void
   onClearSelection: () => void
 }
 
@@ -63,8 +63,8 @@ export function OperatorTicketGrid({
   )
 
   const handleQuotaSelect = useCallback(
-    (number: number, quota: TicketQuota) => {
-      onSetQuota?.(number, quota)
+    (number: number, quota: TicketQuota | 'custom', customAmount?: number) => {
+      onSetQuota?.(number, quota, customAmount)
       setPopupNumber(null)
     },
     [onSetQuota]
@@ -156,7 +156,7 @@ export function OperatorTicketGrid({
                 <QuotaSelector
                   number={ticket.number}
                   ticketPrice={ticketPrice}
-                  onSelect={(quota) => handleQuotaSelect(ticket.number, quota)}
+                  onSelect={(quota, customAmount) => handleQuotaSelect(ticket.number, quota, customAmount)}
                   onClose={() => setPopupNumber(null)}
                 />
               )}

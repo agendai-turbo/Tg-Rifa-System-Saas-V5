@@ -158,13 +158,12 @@ interface InteractiveTicketGridProps {
   confirmedSet: Set<number>
   fiadoSet:     Set<number>
   quota50Set:   Set<number>
-  availableSet: Set<number>
   /** Mapa número → pedido (para os números ocupados) */
   numberToOrder: Map<number, Order>
 }
 
 function InteractiveTicketGrid({
-  total, confirmedSet, fiadoSet, quota50Set, availableSet, numberToOrder,
+  total, confirmedSet, fiadoSet, quota50Set, numberToOrder,
 }: InteractiveTicketGridProps) {
   const [activeNumber, setActiveNumber] = useState<number | null>(null)
 
@@ -438,7 +437,6 @@ export function RaffleDashboardModal({ raffle, open, onClose }: Props) {
                 confirmedSet={confirmedSet}
                 fiadoSet={fiadoSet}
                 quota50Set={quota50Set}
-                availableSet={availableSet}
                 numberToOrder={numberToOrder}
               />
               <GridLegend />
