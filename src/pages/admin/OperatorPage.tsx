@@ -163,6 +163,7 @@ export function OperatorPage() {
         loading={op.loading}
         error={op.error}
         onConfirm={op.confirmSale}
+        onConfirmCredit={op.confirmCreditSale}
         onBack={op.goBackToCustomer}
       />
     )

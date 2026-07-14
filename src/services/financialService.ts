@@ -38,25 +38,36 @@ export const financialService = {
 
     if (raffleErr) throw raffleErr
 
-    // Busca pedidos confirmados dessa rifa
+    // Busca pedidos confirmados dessa rifa (excluindo os que ainda estão com pagamento pendente)
     const { data: orders, error: ordersErr } = await supabase
       .from('orders')
-      .select('id, total_amount')
+      .select('*, tickets(*)')
       .eq('raffle_id', raffleId)
       .eq('status', 'confirmed')
+      .eq('payment_pending', false)
 
     if (ordersErr) throw ordersErr
 
-    // Conta tickets confirmados (números vendidos)
-    const { count: soldCount, error: ticketsErr } = await supabase
-      .from('tickets')
-      .select('id', { count: 'exact', head: true })
-      .eq('raffle_id', raffleId)
-      .eq('status', 'confirmed')
-
-    if (ticketsErr) throw ticketsErr
-
-    const grossRevenue = (orders ?? []).reduce((sum, o) => sum + Number(o.total_amount), 0)
+    // Calcula gross_revenue considerando custom_amount dos tickets
+    let grossRevenue = 0
+    let soldCount = 0
+    const orders_arr = orders ?? []
+    
+    for (const order of orders_arr) {
+      const tickets_arr = (order.tickets as any[]) ?? []
+      for (const ticket of tickets_arr) {
+        if (ticket.status === 'confirmed') {
+          // Usa custom_amount se definido, senão calcula com quota
+          if (ticket.custom_amount) {
+            grossRevenue += Number(ticket.custom_amount)
+          } else {
+            const quota = ticket.quota ?? 100
+            grossRevenue += raffle.ticket_price * (quota / 100)
+          }
+          soldCount++
+        }
+      }
+    }
     const prizeDeduction = Number(raffle.prize_value ?? 0)
     const netProfit = grossRevenue - prizeDeduction
 
@@ -67,7 +78,7 @@ export const financialService = {
       total_numbers:   raffle.total_numbers,
       ticket_price:    Number(raffle.ticket_price),
       prize_value:     raffle.prize_value ? Number(raffle.prize_value) : null,
-      sold_count:      soldCount ?? 0,
+      sold_count:      soldCount,
       gross_revenue:   grossRevenue,
       prize_deduction: prizeDeduction,
       net_profit:      netProfit,
@@ -86,11 +97,12 @@ export const financialService = {
     const from = startOfDay(startDate)
     const to   = endOfDay(endDate)
 
-    // Pedidos confirmados no período
+    // Pedidos confirmados no período (excluindo os com pagamento ainda pendente)
     const { data: orders, error: ordersErr } = await supabase
       .from('orders')
       .select('id, raffle_id, total_amount, created_at')
       .eq('status', 'confirmed')
+      .eq('payment_pending', false)
       .gte('created_at', from)
       .lte('created_at', to)
 
@@ -122,37 +134,59 @@ export const financialService = {
       (raffles ?? []).map((r) => [r.id, r])
     )
 
-    // Conta tickets confirmados no período por rifa
-    // Fazemos uma query por raffle_id para garantir precisão
-    const ticketCounts = new Map<string, number>()
-    for (const raffleId of raffleIds) {
-      const { count, error: tcErr } = await supabase
-        .from('tickets')
-        .select('id', { count: 'exact', head: true })
-        .eq('raffle_id', raffleId)
-        .eq('status', 'confirmed')
+    // Busca todos os tickets confirmados para calcular customamount
+    const { data: allTickets, error: ticketsErr } = await supabase
+      .from('tickets')
+      .select('*')
+      .eq('status', 'confirmed')
+      .in('raffle_id', raffleIds)
 
-      if (tcErr) throw tcErr
-      ticketCounts.set(raffleId, count ?? 0)
+    if (ticketsErr) throw ticketsErr
+
+    // Cria mapa de tickets por order_id
+    const ticketsByOrderId = new Map<string, any[]>()
+    for (const ticket of (allTickets ?? [])) {
+      if (!ticket.order_id) continue
+      if (!ticketsByOrderId.has(ticket.order_id)) {
+        ticketsByOrderId.set(ticket.order_id, [])
+      }
+      ticketsByOrderId.get(ticket.order_id)!.push(ticket)
     }
 
-    // Agrega por rifa
-    const byRaffleMap = new Map<string, { revenue: number; count: number }>()
+    // Agrega por rifa considerando custom_amount
+    const byRaffleMap = new Map<string, { revenue: number; count: number; ticketCount: number }>()
     for (const order of orders) {
-      const cur = byRaffleMap.get(order.raffle_id) ?? { revenue: 0, count: 0 }
+      const cur = byRaffleMap.get(order.raffle_id) ?? { revenue: 0, count: 0, ticketCount: 0 }
+      
+      // Calcula revenue considerando custom_amount
+      let orderRevenue = 0
+      const orderTickets = ticketsByOrderId.get(order.id) ?? []
+      for (const ticket of orderTickets) {
+        if (ticket.custom_amount) {
+          orderRevenue += Number(ticket.custom_amount)
+        } else {
+          const quota = ticket.quota ?? 100
+          const raffle = raffleMap.get(order.raffle_id)
+          if (raffle) {
+            orderRevenue += raffle.ticket_price * (quota / 100)
+          }
+        }
+      }
+
       byRaffleMap.set(order.raffle_id, {
-        revenue: cur.revenue + Number(order.total_amount),
+        revenue: cur.revenue + orderRevenue,
         count:   cur.count + 1,
+        ticketCount: cur.ticketCount + orderTickets.length,
       })
     }
 
     const byRaffle: RaffleFinancialSummary[] = raffleIds.map((raffleId) => {
       const raffle  = raffleMap.get(raffleId)!
-      const agg     = byRaffleMap.get(raffleId) ?? { revenue: 0, count: 0 }
+      const agg     = byRaffleMap.get(raffleId) ?? { revenue: 0, count: 0, ticketCount: 0 }
       const grossRevenue    = agg.revenue
       const prizeDeduction  = Number(raffle.prize_value ?? 0)
       const netProfit       = grossRevenue - prizeDeduction
-      const soldCount       = ticketCounts.get(raffleId) ?? 0
+      const soldCount       = agg.ticketCount
 
       return {
         raffle_id:       raffleId,

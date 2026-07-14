@@ -150,6 +150,78 @@ export const customerService = {
    * Evita depender de FK automática entre customers ↔ orders no PostgREST,
    * pois a ligação é por customer_whatsapp (texto) — sem join nativo.
    */
+  /**
+   * Retorna todos os pedidos com pagamento pendente (venda fiada),
+   * agrupados por cliente.
+   */
+  async getDefaulters(): Promise<Customer[]> {
+    // 1. Busca pedidos fiados (confirmados + payment_pending)
+    const { data: orders, error: ordErr } = await supabase
+      .from('orders')
+      .select(`
+        id,
+        raffle_id,
+        customer_id,
+        customer_name,
+        customer_whatsapp,
+        total_amount,
+        status,
+        payment_pending,
+        created_at,
+        tickets(number),
+        raffles(name)
+      `)
+      .eq('status', 'confirmed')
+      .eq('payment_pending', true)
+      .order('created_at', { ascending: false })
+
+    if (ordErr) throw ordErr
+    if (!orders || orders.length === 0) return []
+
+    // 2. Agrupa por whatsapp (mesmo cliente pode ter múltiplos pedidos fiados)
+    const byWhatsapp = new Map<string, {
+      id: string | null
+      name: string
+      whatsapp: string
+      orders: typeof orders
+    }>()
+
+    for (const order of orders) {
+      const key = (order.customer_whatsapp ?? '').replace(/\D/g, '')
+      if (!byWhatsapp.has(key)) {
+        byWhatsapp.set(key, {
+          id:       order.customer_id ?? null,
+          name:     order.customer_name,
+          whatsapp: key,
+          orders:   [],
+        })
+      }
+      byWhatsapp.get(key)!.orders.push(order)
+    }
+
+    // 3. Monta estrutura Customer compatível com o restante do app
+    return Array.from(byWhatsapp.values()).map(({ id, name, whatsapp, orders: cOrders }) => ({
+      id:         id ?? whatsapp,        // fallback se não tiver customer cadastrado
+      name,
+      whatsapp,
+      notes:      null,
+      created_at: cOrders[0].created_at,
+      updated_at: cOrders[0].created_at,
+      orders: cOrders.map((o) => ({
+        id:             o.id,
+        raffle_id:      o.raffle_id,
+        raffle_name:    (o.raffles as unknown as { name: string } | null)?.name ?? undefined,
+        total_amount:   Number(o.total_amount),
+        status:         o.status as import('@/types').OrderStatus,
+        payment_pending: o.payment_pending as boolean,
+        created_at:     o.created_at,
+        ticket_numbers: ((o.tickets ?? []) as { number: number }[])
+          .map((t) => t.number)
+          .sort((a, b) => a - b),
+      })),
+    })) as Customer[]
+  },
+
   async getCRMList(): Promise<Customer[]> {
     // 1. Busca todos os clientes
     const { data: customers, error: custErr } = await supabase
@@ -169,6 +241,7 @@ export const customerService = {
         customer_whatsapp,
         total_amount,
         status,
+        payment_pending,
         created_at,
         tickets(number),
         raffles(name)
@@ -186,23 +259,26 @@ export const customerService = {
     }
 
     // 4. Monta a lista de clientes com os pedidos agrupados
-    return customers.map((c) => {
-      const key = (c.whatsapp ?? '').replace(/\D/g, '')
-      const customerOrders = ordersByWhatsapp.get(key) ?? []
-      return {
-        ...c,
-        orders: customerOrders.map((o) => ({
-          id:             o.id,
-          raffle_id:      o.raffle_id,
-          raffle_name:    (o.raffles as unknown as { name: string } | null)?.name ?? undefined,
-          total_amount:   Number(o.total_amount),
-          status:         o.status,
-          created_at:     o.created_at,
-          ticket_numbers: ((o.tickets ?? []) as { number: number }[])
-            .map((t) => t.number)
-            .sort((a, b) => a - b),
-        })),
-      } as Customer
-    })
+    return customers
+      .map((c) => {
+        const key = (c.whatsapp ?? '').replace(/\D/g, '')
+        const customerOrders = ordersByWhatsapp.get(key) ?? []
+        return {
+          ...c,
+          orders: customerOrders.map((o) => ({
+            id:             o.id,
+            raffle_id:      o.raffle_id,
+            raffle_name:    (o.raffles as unknown as { name: string } | null)?.name ?? undefined,
+            total_amount:   Number(o.total_amount),
+            status:         o.status,
+            payment_pending: (o.payment_pending as boolean) ?? false,
+            created_at:     o.created_at,
+            ticket_numbers: ((o.tickets ?? []) as { number: number }[])
+              .map((t) => t.number)
+              .sort((a, b) => a - b),
+          })),
+        } as Customer
+      })
+      .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', 'pt-BR'))
   },
 }

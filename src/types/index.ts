@@ -1,6 +1,7 @@
-export type TicketStatus  = 'available' | 'pending' | 'confirmed'
-export type OrderStatus   = 'pending' | 'confirmed' | 'canceled'
-export type RaffleStatus  = 'active' | 'closed'
+export type TicketStatus   = 'available' | 'pending' | 'confirmed'
+export type OrderStatus    = 'pending' | 'confirmed' | 'canceled'
+export type RaffleStatus   = 'active' | 'closed'
+export type PaymentMethod  = 'pix' | 'dinheiro' | 'a_prazo'
 /** Fração da cota comprada: 50 = meia cota, 100 = cota inteira */
 export type TicketQuota   = 50 | 100
 
@@ -63,6 +64,10 @@ export interface Ticket {
   order_id: string | null
   /** Cota comprada: 50 = meia cota | 100 = cota inteira (default: 100) */
   quota: TicketQuota
+  /** Valor customizado pago pelo cliente (em reais) — se definido, ignora quota */
+  custom_amount?: number | null
+  /** Porcentagem do prêmio que o cliente concorre (calculado automaticamente) */
+  custom_percentage?: number | null
 }
 
 export interface Order {
@@ -72,6 +77,10 @@ export interface Order {
   raffle_id: string
   total_amount: number
   status: OrderStatus
+  /** true = venda fiada — número confirmado mas pagamento pendente */
+  payment_pending: boolean
+  /** Método de pagamento selecionado ao confirmar o pedido */
+  payment_method: PaymentMethod | null
   created_at: string
   tickets?: Ticket[]
 }
@@ -84,6 +93,10 @@ export interface CreateOrderPayload {
   total_amount: number
   /** Mapa de número → cota escolhida. Se ausente, assume 100 para todos. */
   quota_map?: Record<number, TicketQuota>
+  /** Mapa de número → valor customizado (em reais) */
+  custom_amount_map?: Record<number, number>
+  /** Mapa de número → porcentagem do prêmio */
+  custom_percentage_map?: Record<number, number>
 }
 
 // ── CRM ──────────────────────────────────────────────────────
@@ -104,6 +117,10 @@ export interface CustomerOrder {
   raffle_name?: string
   total_amount: number
   status: OrderStatus
+  /** true = venda fiada com pagamento ainda em aberto */
+  payment_pending?: boolean
+  /** Método de pagamento registrado na confirmação */
+  payment_method?: PaymentMethod | null
   created_at: string
   ticket_numbers: number[]
 }

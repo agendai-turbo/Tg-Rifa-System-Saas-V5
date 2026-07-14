@@ -2,31 +2,50 @@
  * OperatorSaleSuccess
  * Banner de sucesso exibido após uma venda ser registrada.
  * Persiste até o operador fechar ou iniciar nova venda.
+ * Suporta modo "fiada" (venda com pagamento pendente).
  */
 
-import { CheckCircle2, X } from 'lucide-react'
-import { Button }          from '@/components/ui/button'
-import { formatCurrency }  from '@/lib/utils'
+import { CheckCircle2, Clock, X } from 'lucide-react'
+import { Button }                 from '@/components/ui/button'
+import { formatCurrency }         from '@/lib/utils'
 import type { OperatorSaleResult } from '@/hooks/useOperator'
 
 interface OperatorSaleSuccessProps {
-  sale:     OperatorSaleResult
+  sale:      OperatorSaleResult
   onDismiss: () => void
 }
 
 export function OperatorSaleSuccess({ sale, onDismiss }: OperatorSaleSuccessProps) {
-  const sorted = [...sale.numbers].sort((a, b) => a - b)
+  const sorted   = [...sale.numbers].sort((a, b) => a - b)
+  const isCredit = sale.isCredit
 
   return (
     <div
       role="alert"
-      className="rounded-2xl border border-[#3DD16A]/30 bg-[#3DD16A]/10 p-4 space-y-3 animate-in slide-in-from-top-2 duration-300"
+      className={[
+        'rounded-2xl border p-4 space-y-3 animate-in slide-in-from-top-2 duration-300',
+        isCredit
+          ? 'border-amber-500/30 bg-amber-500/10'
+          : 'border-[#3DD16A]/30 bg-[#3DD16A]/10',
+      ].join(' ')}
     >
       {/* Header */}
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-2">
-          <CheckCircle2 className="w-5 h-5 text-[#3DD16A] shrink-0" strokeWidth={1.75} />
-          <p className="text-[14px] font-semibold text-foreground">Venda registrada!</p>
+          {isCredit
+            ? <Clock className="w-5 h-5 text-amber-400 shrink-0" strokeWidth={1.75} />
+            : <CheckCircle2 className="w-5 h-5 text-[#3DD16A] shrink-0" strokeWidth={1.75} />
+          }
+          <div>
+            <p className="text-[14px] font-semibold text-foreground">
+              {isCredit ? 'Venda fiada registrada!' : 'Venda registrada!'}
+            </p>
+            {isCredit && (
+              <p className="text-[11px] text-amber-400/80 mt-0.5">
+                Pagamento pendente — número reservado
+              </p>
+            )}
+          </div>
         </div>
         <button
           onClick={onDismiss}
@@ -42,13 +61,20 @@ export function OperatorSaleSuccess({ sale, onDismiss }: OperatorSaleSuccessProp
         <p>
           <span className="text-foreground font-medium">{sale.customerName}</span>
           {' · '}
-          <span className="text-[#3DD16A] font-semibold">{formatCurrency(sale.total)}</span>
+          <span className={isCredit ? 'text-amber-400 font-semibold' : 'text-[#3DD16A] font-semibold'}>
+            {formatCurrency(sale.total)}
+          </span>
         </p>
         <div className="flex flex-wrap gap-1">
           {sorted.map((n) => (
             <span
               key={n}
-              className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#3DD16A]/20 text-[#3DD16A] text-[11px] font-bold border border-[#3DD16A]/30"
+              className={[
+                'inline-flex items-center justify-center w-8 h-8 rounded-lg text-[11px] font-bold border',
+                isCredit
+                  ? 'bg-amber-500/20 text-amber-400 border-amber-500/30'
+                  : 'bg-[#3DD16A]/20 text-[#3DD16A] border-[#3DD16A]/30',
+              ].join(' ')}
             >
               {String(n).padStart(2, '0')}
             </span>
@@ -57,7 +83,17 @@ export function OperatorSaleSuccess({ sale, onDismiss }: OperatorSaleSuccessProp
       </div>
 
       {/* Ação */}
-      <Button size="sm" variant="outline" className="w-full border-[#3DD16A]/30 text-[#3DD16A] hover:bg-[#3DD16A]/10" onClick={onDismiss}>
+      <Button
+        size="sm"
+        variant="outline"
+        className={[
+          'w-full',
+          isCredit
+            ? 'border-amber-500/30 text-amber-400 hover:bg-amber-500/10'
+            : 'border-[#3DD16A]/30 text-[#3DD16A] hover:bg-[#3DD16A]/10',
+        ].join(' ')}
+        onClick={onDismiss}
+      >
         Nova venda
       </Button>
     </div>

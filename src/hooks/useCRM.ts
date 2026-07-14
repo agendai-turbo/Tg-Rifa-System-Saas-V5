@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { customerService } from '@/services/customerService'
+import { orderService } from '@/services/orderService'
 import type { Customer, CreateCustomerPayload, UpdateCustomerPayload } from '@/types'
 
 export function useCRM() {
@@ -25,16 +26,17 @@ export function useCRM() {
     fetchCustomers()
   }, [fetchCustomers])
 
-  const filtered = customers.filter((c) => {
-    if (!search) return true
-    const q = search.toLowerCase()
-    return c.name?.toLowerCase().includes(q) || c.whatsapp?.includes(q)
-  })
+  const filtered = customers
+    .filter((c) => {
+      if (!search) return true
+      const q = search.toLowerCase()
+      return c.name?.toLowerCase().includes(q) || c.whatsapp?.includes(q)
+    })
+    .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', 'pt-BR'))
 
   // ── Criar cliente manualmente ─────────────────────────────
   const createCustomer = useCallback(async (payload: CreateCustomerPayload): Promise<Customer> => {
     const customer = await customerService.create(payload)
-    // Otimistic: insere no topo da lista local (sem pedidos ainda)
     setCustomers((prev) => [{ ...customer, orders: [] }, ...prev])
     return customer
   }, [])
@@ -54,6 +56,22 @@ export function useCRM() {
     setCustomers((prev) => prev.filter((c) => c.id !== id))
   }, [])
 
+  // ── Confirmar pagamento de pedido fiado ───────────────────
+  const markOrderAsPaid = useCallback(async (orderId: string): Promise<void> => {
+    await orderService.markAsPaid(orderId)
+    // Atualiza localmente o pedido sem re-fetch completo
+    setCustomers((prev) =>
+      prev.map((c) => ({
+        ...c,
+        orders: (c.orders ?? []).map((o) =>
+          o.id === orderId
+            ? { ...o, payment_pending: false }
+            : o
+        ),
+      }))
+    )
+  }, [])
+
   return {
     customers: filtered,
     allCustomers: customers,
@@ -65,5 +83,6 @@ export function useCRM() {
     createCustomer,
     updateCustomer,
     removeCustomer,
+    markOrderAsPaid,
   }
 }

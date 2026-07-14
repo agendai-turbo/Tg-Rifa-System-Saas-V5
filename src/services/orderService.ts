@@ -1,7 +1,7 @@
 import { supabase } from '@/lib/supabase'
 import { ticketService } from './ticketService'
 import { customerService } from './customerService'
-import type { Order, CreateOrderPayload } from '@/types'
+import type { Order, CreateOrderPayload, PaymentMethod } from '@/types'
 
 export const orderService = {
   async getAll(raffleId?: string): Promise<Order[]> {
@@ -55,7 +55,14 @@ export const orderService = {
     if (orderError) throw orderError
 
     // 3. Reserva os tickets (com mapa de cotas se fornecido)
-    await ticketService.reserveTickets(payload.ticket_numbers, payload.raffle_id, order.id, payload.quota_map)
+    await ticketService.reserveTickets(
+      payload.ticket_numbers,
+      payload.raffle_id,
+      order.id,
+      payload.quota_map,
+      payload.custom_amount_map,
+      payload.custom_percentage_map
+    )
 
     return order
   },
@@ -63,10 +70,54 @@ export const orderService = {
   async confirm(orderId: string): Promise<void> {
     const { error } = await supabase
       .from('orders')
-      .update({ status: 'confirmed' })
+      .update({ status: 'confirmed', payment_pending: false })
       .eq('id', orderId)
     if (error) throw error
     await ticketService.confirmTickets(orderId)
+  },
+
+  /**
+   * Confirma um pedido com tipo de pagamento explícito.
+   * - 'pix' / 'dinheiro' → payment_pending = false (entra no financeiro imediatamente)
+   * - 'a_prazo'           → payment_pending = true  (fica fora do financeiro até ser pago)
+   */
+  async confirmWithPayment(orderId: string, method: PaymentMethod): Promise<void> {
+    const isPending = method === 'a_prazo'
+    const { error } = await supabase
+      .from('orders')
+      .update({
+        status:         'confirmed',
+        payment_pending: isPending,
+        payment_method:  method,
+      })
+      .eq('id', orderId)
+    if (error) throw error
+    await ticketService.confirmTickets(orderId)
+  },
+
+  /**
+   * Confirma a venda como "fiada":
+   * - Número fica confirmado (reservado)
+   * - payment_pending = true (cliente ainda não pagou)
+   */
+  async confirmCredit(orderId: string): Promise<void> {
+    const { error } = await supabase
+      .from('orders')
+      .update({ status: 'confirmed', payment_pending: true })
+      .eq('id', orderId)
+    if (error) throw error
+    await ticketService.confirmTickets(orderId)
+  },
+
+  /**
+   * Marca um pedido fiado como pago (limpa payment_pending).
+   */
+  async markAsPaid(orderId: string): Promise<void> {
+    const { error } = await supabase
+      .from('orders')
+      .update({ payment_pending: false })
+      .eq('id', orderId)
+    if (error) throw error
   },
 
   async cancel(orderId: string): Promise<void> {

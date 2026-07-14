@@ -22,6 +22,8 @@ export interface OperatorSaleResult {
   numbers: number[]
   total: number
   quotaMap: Record<number, TicketQuota>
+  /** true = venda fiada (pagamento pendente) */
+  isCredit: boolean
 }
 
 export function useOperator() {
@@ -33,6 +35,12 @@ export function useOperator() {
 
   // ── Mapa número → cota escolhida ─────────────────────────
   const [quotaMap, setQuotaMap] = useState<Record<number, TicketQuota>>({})
+
+  // ── Mapa número → valor customizado (em reais) ───────────
+  const [customAmountMap, setCustomAmountMap] = useState<Record<number, number>>({})
+
+  // ── Mapa número → porcentagem do prêmio ──────────────────
+  const [customPercentageMap, setCustomPercentageMap] = useState<Record<number, number>>({})
 
   // ── Cliente vinculado ao pedido ───────────────────────────
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null)
@@ -53,6 +61,8 @@ export function useOperator() {
     setSelectedRaffle(raffle)
     setSelectedNumbers([])
     setQuotaMap({})
+    setCustomAmountMap({})
+    setCustomPercentageMap({})
     setSelectedCustomer(null)
     setStep('tickets')
     setLastSale(null)
@@ -62,13 +72,40 @@ export function useOperator() {
   /**
    * Define (ou redefine) a cota de um número.
    * Se o número não estava selecionado, seleciona-o com a cota fornecida.
+   * 
+   * Para cotas customizadas:
+   *  - quota recebe 'custom'
+   *  - customAmountMap armazena o valor real
+   *  - customPercentageMap calcula a porcentagem
    */
-  const setNumberQuota = useCallback((number: number, quota: TicketQuota) => {
+  const setNumberQuota = useCallback((number: number, quota: TicketQuota | 'custom', customAmount?: number) => {
     setSelectedNumbers((prev) =>
       prev.includes(number) ? prev : [...prev, number]
     )
-    setQuotaMap((prev) => ({ ...prev, [number]: quota }))
-  }, [])
+    
+    if (quota === 'custom' && customAmount && customAmount > 0 && selectedRaffle) {
+      // Calcula a porcentagem do prêmio
+      const percentage = (customAmount / selectedRaffle.ticket_price) * 100
+      setQuotaMap((prev) => ({ ...prev, [number]: 100 })) // Store como 100 para compatibilidade
+      // Armazenar custom amount em nova estrutura
+      setCustomAmountMap((prev) => ({ ...prev, [number]: customAmount }))
+      setCustomPercentageMap((prev) => ({ ...prev, [number]: percentage }))
+    } else {
+      // Quota padrão (50 ou 100)
+      setQuotaMap((prev) => ({ ...prev, [number]: quota as TicketQuota }))
+      // Limpar custom amounts
+      setCustomAmountMap((prev) => {
+        const next = { ...prev }
+        delete next[number]
+        return next
+      })
+      setCustomPercentageMap((prev) => {
+        const next = { ...prev }
+        delete next[number]
+        return next
+      })
+    }
+  }, [selectedRaffle])
 
   /**
    * Remove um número da seleção (toggle: se já selecionado, desseleciona).
@@ -83,12 +120,24 @@ export function useOperator() {
         delete next[number]
         return next
       })
+      setCustomAmountMap((prev) => {
+        const next = { ...prev }
+        delete next[number]
+        return next
+      })
+      setCustomPercentageMap((prev) => {
+        const next = { ...prev }
+        delete next[number]
+        return next
+      })
     }
   }, [selectedNumbers])
 
   const clearNumbers = useCallback(() => {
     setSelectedNumbers([])
     setQuotaMap({})
+    setCustomAmountMap({})
+    setCustomPercentageMap({})
   }, [])
 
   const goToCustomer = useCallback(() => {
@@ -147,7 +196,7 @@ export function useOperator() {
   /**
    * Finaliza a venda:
    *  - Cria o pedido como "confirmed" direto (pagamento presencial)
-   *  - Confirma os tickets associados com as cotas escolhidas
+   *  - Confirma os tickets associados com as cotas/valores escolhidos
    */
   const confirmSale = useCallback(async (): Promise<void> => {
     if (!selectedRaffle || !selectedCustomer || selectedNumbers.length === 0) return
@@ -156,6 +205,10 @@ export function useOperator() {
     setError(null)
     try {
       const totalAmount = selectedNumbers.reduce((sum, n) => {
+        // Usa custom amount se definido, senão usa quota
+        if (customAmountMap[n]) {
+          return sum + customAmountMap[n]
+        }
         const quota = quotaMap[n] ?? 100
         return sum + selectedRaffle.ticket_price * (quota / 100)
       }, 0)
@@ -167,9 +220,10 @@ export function useOperator() {
         ticket_numbers:    selectedNumbers,
         total_amount:      totalAmount,
         quota_map:         quotaMap,
+        custom_amount_map: customAmountMap,
+        custom_percentage_map: customPercentageMap,
       }
 
-      // Cria pedido (pending) e em seguida confirma direto — venda presencial
       const order = await orderService.create(payload)
       await orderService.confirm(order.id)
 
@@ -179,11 +233,13 @@ export function useOperator() {
         numbers:      [...selectedNumbers],
         total:        totalAmount,
         quotaMap:     { ...quotaMap },
+        isCredit:     false,
       })
 
-      // Limpa o estado para nova venda
       setSelectedNumbers([])
       setQuotaMap({})
+      setCustomAmountMap({})
+      setCustomPercentageMap({})
       setSelectedCustomer(null)
       setStep('tickets')
     } catch (e) {
@@ -191,12 +247,72 @@ export function useOperator() {
     } finally {
       setLoading(false)
     }
-  }, [selectedRaffle, selectedCustomer, selectedNumbers, quotaMap])
+  }, [selectedRaffle, selectedCustomer, selectedNumbers, quotaMap, customAmountMap, customPercentageMap])
+
+  /**
+   * Finaliza a venda como "fiada":
+   *  - Número fica confirmado (reservado)
+   *  - payment_pending = true (cliente deve pagar depois)
+   */
+  const confirmCreditSale = useCallback(async (): Promise<void> => {
+    if (!selectedRaffle || !selectedCustomer || selectedNumbers.length === 0) return
+
+    setLoading(true)
+    setError(null)
+    try {
+      const totalAmount = selectedNumbers.reduce((sum, n) => {
+        // Usa custom amount se definido, senão usa quota
+        if (customAmountMap[n]) {
+          return sum + customAmountMap[n]
+        }
+        const quota = quotaMap[n] ?? 100
+        return sum + selectedRaffle.ticket_price * (quota / 100)
+      }, 0)
+
+      const payload: CreateOrderPayload = {
+        customer_name:     selectedCustomer.name,
+        customer_whatsapp: selectedCustomer.whatsapp,
+        raffle_id:         selectedRaffle.id,
+        ticket_numbers:    selectedNumbers,
+        total_amount:      totalAmount,
+        quota_map:         quotaMap,
+        custom_amount_map: customAmountMap,
+        custom_percentage_map: customPercentageMap,
+      }
+
+      const order = await orderService.create(payload)
+      await orderService.confirmCredit(order.id)
+
+      setLastSale({
+        orderId:      order.id,
+        customerName: selectedCustomer.name,
+        numbers:      [...selectedNumbers],
+        total:        totalAmount,
+        quotaMap:     { ...quotaMap },
+        isCredit:     true,
+      })
+
+      setSelectedNumbers([])
+      setQuotaMap({})
+      setCustomAmountMap({})
+      setCustomPercentageMap({})
+      setSelectedCustomer(null)
+      setStep('tickets')
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setLoading(false)
+    }
+  }, [selectedRaffle, selectedCustomer, selectedNumbers, quotaMap, customAmountMap, customPercentageMap])
 
   const dismissLastSale = useCallback(() => setLastSale(null), [])
 
   const total = selectedRaffle
     ? selectedNumbers.reduce((sum, n) => {
+        // Usa custom amount se definido, senão usa quota
+        if (customAmountMap[n]) {
+          return sum + customAmountMap[n]
+        }
         const quota = quotaMap[n] ?? 100
         return sum + selectedRaffle.ticket_price * (quota / 100)
       }, 0)
@@ -207,6 +323,8 @@ export function useOperator() {
     selectedRaffle,
     selectedNumbers,
     quotaMap,
+    customAmountMap,
+    customPercentageMap,
     selectedCustomer,
     step,
     loading,
@@ -224,6 +342,7 @@ export function useOperator() {
     goBackToCustomer,
     createAndSelectCustomer,
     confirmSale,
+    confirmCreditSale,
     dismissLastSale,
   }
 }

@@ -3,12 +3,13 @@ import { useNavigate } from 'react-router-dom'
 import { AdminLayout } from '@/components/admin/AdminLayout'
 import { OrderCard } from '@/components/admin/OrderCard'
 import { DrawPanel } from '@/components/admin/DrawPanel'
+import { PaymentMethodModal } from '@/components/admin/PaymentMethodModal'
 import { useOrders } from '@/hooks/useOrders'
 import { useRaffles } from '@/hooks/useRaffle'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { RefreshCw, ClipboardList, Trophy, ChevronDown, Zap } from 'lucide-react'
-import type { OrderStatus } from '@/types'
+import type { OrderStatus, PaymentMethod } from '@/types'
 
 const filters: { value: OrderStatus | 'all'; label: string }[] = [
   { value: 'all', label: 'Todos' },
@@ -21,12 +22,37 @@ export function DashboardPage() {
   const {
     orders, allOrders, loading, error,
     filterStatus, setFilterStatus,
-    confirmOrder, cancelOrder, refresh,
+    confirmOrderWithPayment, cancelOrder, refresh,
   } = useOrders()
 
   const { raffles } = useRaffles()
   const navigate = useNavigate()
   const [selectedRaffleId, setSelectedRaffleId] = useState<string>('')
+
+  // Modal de confirmação de pagamento
+  const [paymentModalOrderId,   setPaymentModalOrderId]   = useState<string | null>(null)
+  const [paymentModalLoading,   setPaymentModalLoading]   = useState(false)
+
+  const pendingOrder = paymentModalOrderId
+    ? (orders.find((o) => o.id === paymentModalOrderId) ??
+       allOrders.find((o) => o.id === paymentModalOrderId) ??
+       null)
+    : null
+
+  const handleConfirmClick = (orderId: string) => {
+    setPaymentModalOrderId(orderId)
+  }
+
+  const handlePaymentConfirm = async (method: PaymentMethod) => {
+    if (!paymentModalOrderId) return
+    setPaymentModalLoading(true)
+    try {
+      await confirmOrderWithPayment(paymentModalOrderId, method)
+    } finally {
+      setPaymentModalLoading(false)
+      setPaymentModalOrderId(null)
+    }
+  }
 
   const countByStatus = (status: OrderStatus | 'all') =>
     status === 'all' ? allOrders.length : allOrders.filter((o) => o.status === status).length
@@ -34,6 +60,7 @@ export function DashboardPage() {
   const activeRaffle = raffles.find((r) => r.id === selectedRaffleId) ?? raffles[0] ?? null
 
   return (
+    <>
     <AdminLayout>
       <div className="space-y-6">
 
@@ -164,13 +191,25 @@ export function DashboardPage() {
             <OrderCard
               key={order.id}
               order={order}
-              onConfirm={confirmOrder}
+              onConfirmClick={handleConfirmClick}
               onCancel={cancelOrder}
             />
           ))}
         </div>
       </div>
     </AdminLayout>
+
+    {/* Modal de seleção de tipo de pagamento */}
+    {pendingOrder && (
+      <PaymentMethodModal
+        open={!!paymentModalOrderId}
+        onClose={() => { if (!paymentModalLoading) setPaymentModalOrderId(null) }}
+        onConfirm={handlePaymentConfirm}
+        customerName={pendingOrder.customer_name}
+        totalAmount={pendingOrder.total_amount}
+      />
+    )}
+    </>
   )
 }
 

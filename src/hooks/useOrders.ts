@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { orderService } from '@/services/orderService'
-import type { Order, CreateOrderPayload, OrderStatus } from '@/types'
+import type { Order, CreateOrderPayload, OrderStatus, PaymentMethod } from '@/types'
 
 export function useOrders(raffleId?: string) {
   const [orders, setOrders] = useState<Order[]>([])
@@ -36,8 +36,18 @@ export function useOrders(raffleId?: string) {
     await fetchOrders()
   }
 
+  const confirmOrderWithPayment = async (orderId: string, method: PaymentMethod) => {
+    await orderService.confirmWithPayment(orderId, method)
+    await fetchOrders()
+  }
+
   const cancelOrder = async (orderId: string) => {
     await orderService.cancel(orderId)
+    await fetchOrders()
+  }
+
+  const markOrderAsPaid = async (orderId: string) => {
+    await orderService.markAsPaid(orderId)
     await fetchOrders()
   }
 
@@ -53,7 +63,9 @@ export function useOrders(raffleId?: string) {
     setFilterStatus,
     createOrder,
     confirmOrder,
+    confirmOrderWithPayment,
     cancelOrder,
+    markOrderAsPaid,
     refresh: fetchOrders,
   }
 }

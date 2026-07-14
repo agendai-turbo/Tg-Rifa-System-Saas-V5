@@ -1,5 +1,5 @@
 import { Link, useNavigate, useLocation } from 'react-router-dom'
-import { LayoutDashboard, Ticket, Settings, Users, LogOut, Menu, X, Zap, DollarSign } from 'lucide-react'
+import { LayoutDashboard, Ticket, Settings, Users, LogOut, Menu, X, Zap, DollarSign, AlertTriangle } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { Button }              from '@/components/ui/button'
 import { useAuth }             from '@/hooks/useAuth'
@@ -7,12 +7,13 @@ import { useSettingsContext }  from '@/context/SettingsContext'
 import { cn }                  from '@/lib/utils'
 
 const navItems = [
-  { to: '/admin/dashboard',  label: 'Dashboard',      icon: LayoutDashboard },
-  { to: '/admin/raffles',    label: 'Rifas',           icon: Ticket },
-  { to: '/admin/operator',   label: 'Modo Operador',   icon: Zap },
-  { to: '/admin/crm',        label: 'Clientes (CRM)',  icon: Users },
-  { to: '/admin/financial',  label: 'Financeiro',      icon: DollarSign },
-  { to: '/admin/settings',   label: 'Configurações',   icon: Settings },
+  { to: '/admin/dashboard',   label: 'Dashboard',      icon: LayoutDashboard, accent: false },
+  { to: '/admin/raffles',     label: 'Rifas',           icon: Ticket,          accent: false },
+  { to: '/admin/operator',    label: 'Modo Operador',   icon: Zap,             accent: false },
+  { to: '/admin/crm',         label: 'Clientes (CRM)',  icon: Users,           accent: false },
+  { to: '/admin/defaulters',  label: 'Inadimplentes',   icon: AlertTriangle,   accent: true  },
+  { to: '/admin/financial',   label: 'Financeiro',      icon: DollarSign,      accent: false },
+  { to: '/admin/settings',    label: 'Configurações',   icon: Settings,        accent: false },
 ]
 
 export function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -104,7 +105,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
           )}
         >
           <nav className="p-3 space-y-0.5 pt-4">
-            {navItems.map(({ to, label, icon: Icon }) => {
+            {navItems.map(({ to, label, icon: Icon, accent }) => {
               const isActive = location.pathname.startsWith(to)
               return (
                 <Link
@@ -114,19 +115,25 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
                     'flex items-center gap-3 px-3 py-3 md:py-2.5 rounded-xl',
                     'text-[14px] md:text-[13.5px] font-medium transition-all duration-150 touch-manipulation',
                     isActive
-                      ? 'bg-white/6 text-foreground'
-                      : 'text-muted-foreground hover:bg-white/4 hover:text-foreground'
+                      ? accent
+                        ? 'bg-red-500/10 text-red-300'
+                        : 'bg-white/6 text-foreground'
+                      : accent
+                        ? 'text-red-400/70 hover:bg-red-500/8 hover:text-red-300'
+                        : 'text-muted-foreground hover:bg-white/4 hover:text-foreground'
                   )}
                 >
                   <Icon
                     className={cn(
                       'w-[18px] h-[18px] shrink-0',
-                      isActive ? 'text-primary' : 'text-muted-foreground'
+                      isActive
+                        ? accent ? 'text-red-400' : 'text-primary'
+                        : accent ? 'text-red-400/70' : 'text-muted-foreground'
                     )}
                     strokeWidth={1.75}
                   />
                   {label}
-                  {isActive && <span className="ml-auto w-1.5 h-1.5 rounded-full bg-primary" />}
+                  {isActive && <span className={cn('ml-auto w-1.5 h-1.5 rounded-full', accent ? 'bg-red-400' : 'bg-primary')} />}
                 </Link>
               )
             })}

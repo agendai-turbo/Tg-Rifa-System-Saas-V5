@@ -33,7 +33,9 @@ export const ticketService = {
     ticketNumbers: number[],
     raffleId: string,
     orderId: string,
-    quotaMap?: Record<number, TicketQuota>
+    quotaMap?: Record<number, TicketQuota>,
+    customAmountMap?: Record<number, number>,
+    customPercentageMap?: Record<number, number>
   ): Promise<void> {
     if (!quotaMap) {
       // Compatibilidade: todos 100% — atualiza os tickets já existentes
@@ -51,8 +53,24 @@ export const ticketService = {
     // Para cada número, lida de acordo com a cota escolhida
     for (const number of ticketNumbers) {
       const quota = quotaMap[number] ?? 100
+      const customAmount = customAmountMap?.[number]
+      const customPercentage = customPercentageMap?.[number]
 
-      if (quota === 100) {
+      if (customAmount && customPercentage) {
+        // Cota customizada: cria um novo registro com valores customizados
+        const { error } = await supabase
+          .from('tickets')
+          .insert({
+            raffle_id: raffleId,
+            number,
+            quota: 100, // Armazena como 100 internamente
+            status: 'pending',
+            order_id: orderId,
+            custom_amount: customAmount,
+            custom_percentage: customPercentage,
+          })
+        if (error) throw error
+      } else if (quota === 100) {
         // Reserva o único registro quota=100 desse número
         const { error } = await supabase
           .from('tickets')
@@ -64,10 +82,7 @@ export const ticketService = {
         if (error) throw error
       } else {
         // Cota de 50%: precisa de uma vaga disponível (status=available) entre
-        // os registros quota=50 do mesmo número — ou criar um novo se o
-        // número nunca foi vendido por cotas ainda.
-
-        // Tenta atualizar um registro quota=50 já existente e disponível
+        // os registros quota=50 do mesmo número
         const { data: existing, error: selectErr } = await supabase
           .from('tickets')
           .select('id')
@@ -86,7 +101,6 @@ export const ticketService = {
           if (error) throw error
         } else {
           // Cria um novo registro quota=50 para esse número
-          // (o trigger no banco garante que não haverá mais de 2)
           const { error } = await supabase
             .from('tickets')
             .insert({

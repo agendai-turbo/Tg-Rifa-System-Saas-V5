@@ -6,19 +6,26 @@ import type { Order } from '@/types'
 
 interface OrderCardProps {
   order: Order
-  onConfirm: (id: string) => Promise<void>
+  /** Chamado ao clicar em Confirmar — abre o modal de pagamento no pai */
+  onConfirmClick: (id: string) => void
   onCancel: (id: string) => Promise<void>
 }
 
 const statusConfig = {
-  pending: { label: 'Pendente', variant: 'warning' as const, icon: Clock },
-  confirmed: { label: 'Confirmado', variant: 'success' as const, icon: CheckCircle2 },
-  canceled: { label: 'Cancelado', variant: 'destructive' as const, icon: XCircle },
+  pending:   { label: 'Pendente',   variant: 'warning'     as const, icon: Clock         },
+  confirmed: { label: 'Confirmado', variant: 'success'     as const, icon: CheckCircle2  },
+  canceled:  { label: 'Cancelado',  variant: 'destructive' as const, icon: XCircle       },
 }
 
-export function OrderCard({ order, onConfirm, onCancel }: OrderCardProps) {
-  const config = statusConfig[order.status]
-  const Icon = config.icon
+const paymentMethodLabel: Record<string, string> = {
+  pix:      'PIX',
+  dinheiro: 'Dinheiro',
+  a_prazo:  'A Prazo',
+}
+
+export function OrderCard({ order, onConfirmClick, onCancel }: OrderCardProps) {
+  const config  = statusConfig[order.status]
+  const Icon    = config.icon
   const numbers = order.tickets?.map((t) => t.number).sort((a, b) => a - b) ?? []
   const whatsappLink = `https://wa.me/55${order.customer_whatsapp}`
 
@@ -40,10 +47,19 @@ export function OrderCard({ order, onConfirm, onCancel }: OrderCardProps) {
             {order.customer_whatsapp}
           </a>
         </div>
-        <Badge variant={config.variant} className="flex items-center gap-1 shrink-0">
-          <Icon className="w-3 h-3" strokeWidth={2} />
-          {config.label}
-        </Badge>
+
+        {/* Badges: Pagamento Pendente (se fiado) + status */}
+        <div className="flex flex-col items-end gap-1.5 shrink-0">
+          {order.payment_pending && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-red-500/15 border border-red-500/30 px-2 py-0.5 text-[10px] font-semibold text-red-400 whitespace-nowrap">
+              Pagamento Pendente
+            </span>
+          )}
+          <Badge variant={config.variant} className="flex items-center gap-1">
+            <Icon className="w-3 h-3" strokeWidth={2} />
+            {config.label}
+          </Badge>
+        </div>
       </div>
 
       {/* Divider */}
@@ -61,6 +77,12 @@ export function OrderCard({ order, onConfirm, onCancel }: OrderCardProps) {
           <span className="text-foreground font-medium">Total:</span>{' '}
           {formatCurrency(order.total_amount)}
         </p>
+        {order.payment_method && (
+          <p className="text-[12px] text-muted-foreground">
+            <span className="text-foreground font-medium">Pagamento:</span>{' '}
+            {paymentMethodLabel[order.payment_method] ?? order.payment_method}
+          </p>
+        )}
         <p className="text-[12px] text-muted-foreground">
           <span className="text-foreground font-medium">Data:</span>{' '}
           {formatDate(order.created_at)}
@@ -74,7 +96,7 @@ export function OrderCard({ order, onConfirm, onCancel }: OrderCardProps) {
             size="sm"
             variant="success"
             className="flex-1"
-            onClick={() => onConfirm(order.id)}
+            onClick={() => onConfirmClick(order.id)}
           >
             <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={2} />
             Confirmar

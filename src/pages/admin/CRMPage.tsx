@@ -8,7 +8,7 @@ import { formatCurrency, formatDate } from '@/lib/utils'
 import {
   Users, MessageCircle, Search, RefreshCw,
   ChevronDown, ChevronUp, UserPlus, Pencil,
-  FileText, Trash2,
+  FileText, Trash2, CheckCircle2,
 } from 'lucide-react'
 import { useState } from 'react'
 import type { Customer } from '@/types'
@@ -17,14 +17,15 @@ export function CRMPage() {
   const {
     customers, allCustomers, loading, error,
     search, setSearch, refresh,
-    createCustomer, updateCustomer, removeCustomer,
+    createCustomer, updateCustomer, removeCustomer, markOrderAsPaid,
   } = useCRM()
 
-  const [expanded,    setExpanded]    = useState<string | null>(null)
-  const [modalOpen,   setModalOpen]   = useState(false)
-  const [editTarget,  setEditTarget]  = useState<Customer | undefined>(undefined)
-  const [deleteId,    setDeleteId]    = useState<string | null>(null)
-  const [deleteLoading, setDeleteLoading] = useState(false)
+  const [expanded,         setExpanded]         = useState<string | null>(null)
+  const [modalOpen,        setModalOpen]         = useState(false)
+  const [editTarget,       setEditTarget]        = useState<Customer | undefined>(undefined)
+  const [deleteId,         setDeleteId]          = useState<string | null>(null)
+  const [deleteLoading,    setDeleteLoading]     = useState(false)
+  const [paidLoadingId,    setPaidLoadingId]     = useState<string | null>(null)
 
   const toggle = (id: string) => setExpanded((prev) => (prev === id ? null : id))
 
@@ -47,6 +48,15 @@ export function CRMPage() {
     } finally {
       setDeleteLoading(false)
       setDeleteId(null)
+    }
+  }
+
+  const handleMarkAsPaid = async (orderId: string) => {
+    setPaidLoadingId(orderId)
+    try {
+      await markOrderAsPaid(orderId)
+    } finally {
+      setPaidLoadingId(null)
     }
   }
 
@@ -246,7 +256,14 @@ export function CRMPage() {
                               <p className="text-[13px] font-medium text-foreground">
                                 {order.raffle_name ?? 'Rifa'}
                               </p>
-                              <Badge variant={s.variant} className="text-[11px]">{s.label}</Badge>
+                              <div className="flex flex-col items-end gap-1">
+                                {order.payment_pending && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-red-500/15 border border-red-500/30 px-2 py-0.5 text-[10px] font-semibold text-red-400 whitespace-nowrap">
+                                    Pagamento Pendente
+                                  </span>
+                                )}
+                                <Badge variant={s.variant} className="text-[11px]">{s.label}</Badge>
+                              </div>
                             </div>
                             <p className="text-[12px] text-muted-foreground break-words">
                               <span className="font-medium text-foreground">Bilhetes:</span>{' '}
@@ -258,6 +275,28 @@ export function CRMPage() {
                               <span>{formatCurrency(order.total_amount)}</span>
                               <span>{formatDate(order.created_at)}</span>
                             </div>
+                            {/* Botão "Confirmou pagamento" — aparece apenas em pedidos fiados */}
+                            {order.payment_pending && (
+                              <Button
+                                size="sm"
+                                variant="success"
+                                className="w-full mt-1"
+                                disabled={paidLoadingId === order.id}
+                                onClick={() => handleMarkAsPaid(order.id)}
+                              >
+                                {paidLoadingId === order.id ? (
+                                  <span className="flex items-center gap-1.5">
+                                    <span className="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                                    Confirmando…
+                                  </span>
+                                ) : (
+                                  <>
+                                    <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={2} />
+                                    Confirmou pagamento
+                                  </>
+                                )}
+                              </Button>
+                            )}
                           </div>
                         )
                       })
