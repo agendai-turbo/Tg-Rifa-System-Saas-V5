@@ -81,9 +81,21 @@ export const ticketService = {
           .eq('status', 'available')
         if (error) throw error
       } else {
-        // Cota de 50%: precisa de uma vaga disponível (status=available) entre
-        // os registros quota=50 do mesmo número
-        const { data: existing, error: selectErr } = await supabase
+        // ── Cota de 50% ──────────────────────────────────────────────────────
+        //
+        // Cenário A: Já existe pelo menos um registro quota=50 & available
+        //   → Reserva esse slot diretamente.
+        //
+        // Cenário B: Não existe nenhum registro quota=50 (número tem apenas o
+        //   slot original quota=100 & available).
+        //   → Converte o slot quota=100 para quota=50 & pending (primeira metade)
+        //   → Cria um segundo registro quota=50 & available (segunda metade disponível)
+        //
+        // Cenário C: Existe registro quota=50 mas nenhum está available
+        //   (ambas as metades já foram vendidas) → lança erro.
+
+        // Busca slot quota=50 & available
+        const { data: available50, error: avail50Err } = await supabase
           .from('tickets')
           .select('id')
           .eq('raffle_id', raffleId)
@@ -91,26 +103,69 @@ export const ticketService = {
           .eq('quota', 50)
           .eq('status', 'available')
           .limit(1)
-        if (selectErr) throw selectErr
+        if (avail50Err) throw avail50Err
 
-        if (existing && existing.length > 0) {
+        if (available50 && available50.length > 0) {
+          // Cenário A: reserva o slot já existente
           const { error } = await supabase
             .from('tickets')
             .update({ status: 'pending', order_id: orderId })
-            .eq('id', existing[0].id)
+            .eq('id', available50[0].id)
           if (error) throw error
         } else {
-          // Cria um novo registro quota=50 para esse número
-          const { error } = await supabase
+          // Verifica se já existem registros quota=50 (independente do status)
+          const { data: any50, error: any50Err } = await supabase
+            .from('tickets')
+            .select('id')
+            .eq('raffle_id', raffleId)
+            .eq('number', number)
+            .eq('quota', 50)
+            .limit(1)
+          if (any50Err) throw any50Err
+
+          if (any50 && any50.length > 0) {
+            // Cenário C: ambas as metades já foram vendidas
+            throw new Error(
+              `Número ${number} já possui cota de 100%. Nenhuma meia cota disponível.`
+            )
+          }
+
+          // Cenário B: número ainda tem apenas o slot quota=100
+          // Busca o ticket quota=100 & available para converter
+          const { data: slot100, error: slot100Err } = await supabase
+            .from('tickets')
+            .select('id')
+            .eq('raffle_id', raffleId)
+            .eq('number', number)
+            .eq('quota', 100)
+            .eq('status', 'available')
+            .limit(1)
+          if (slot100Err) throw slot100Err
+
+          if (!slot100 || slot100.length === 0) {
+            throw new Error(
+              `Número ${number} não possui cota disponível para compra.`
+            )
+          }
+
+          // Converte o slot quota=100 → quota=50 & pending (primeira metade)
+          const { error: updateErr } = await supabase
+            .from('tickets')
+            .update({ quota: 50, status: 'pending', order_id: orderId })
+            .eq('id', slot100[0].id)
+          if (updateErr) throw updateErr
+
+          // Cria o segundo slot quota=50 & available (metade restante)
+          const { error: insertErr } = await supabase
             .from('tickets')
             .insert({
               raffle_id: raffleId,
               number,
               quota: 50,
-              status: 'pending',
-              order_id: orderId,
+              status: 'available',
+              order_id: null,
             })
-          if (error) throw error
+          if (insertErr) throw insertErr
         }
       }
     }
@@ -125,12 +180,58 @@ export const ticketService = {
   },
 
   async releaseTickets(orderId: string): Promise<void> {
-    const { error } = await supabase
+    // Busca todos os tickets do pedido para verificar se há cotas de 50%
+    const { data: orderTickets, error: fetchErr } = await supabase
       .from('tickets')
-      .update({ status: 'available', order_id: null })
+      .select('id, raffle_id, number, quota')
       .eq('order_id', orderId)
-    if (error) throw error
+    if (fetchErr) throw fetchErr
+
+    if (!orderTickets || orderTickets.length === 0) return
+
+    for (const ticket of orderTickets) {
+      if (ticket.quota === 50) {
+        // Para tickets de meia cota, verificar se existe o slot par (available)
+        const { data: pairSlot } = await supabase
+          .from('tickets')
+          .select('id')
+          .eq('raffle_id', ticket.raffle_id)
+          .eq('number', ticket.number)
+          .eq('quota', 50)
+          .eq('status', 'available')
+          .neq('id', ticket.id)
+          .limit(1)
+
+        if (pairSlot && pairSlot.length > 0) {
+          // Existe o slot par disponível: deleta o par e restaura o ticket principal
+          // para quota=100 & available (número volta ao estado original)
+          await supabase
+            .from('tickets')
+            .delete()
+            .eq('id', pairSlot[0].id)
+
+          await supabase
+            .from('tickets')
+            .update({ quota: 100, status: 'available', order_id: null })
+            .eq('id', ticket.id)
+        } else {
+          // O par já foi vendido: simplesmente libera este slot de volta para available
+          await supabase
+            .from('tickets')
+            .update({ status: 'available', order_id: null })
+            .eq('id', ticket.id)
+        }
+      } else {
+        // Ticket de 100%: liberação simples
+        const { error } = await supabase
+          .from('tickets')
+          .update({ status: 'available', order_id: null })
+          .eq('id', ticket.id)
+        if (error) throw error
+      }
+    }
   },
+
 
   subscribeToRaffle(raffleId: string, callback: (tickets: Ticket[]) => void) {
     return supabase

@@ -32,5 +32,16 @@ export function useAuth() {
     setUser(null)
   }
 
-  return { user, loading, signIn, signOut, isAdmin: !!user }
+  const updateUser = async (attributes: { email?: string; password?: string }) => {
+    setLoading(true)
+    try {
+      await authService.updateUser(attributes)
+      // O listener onAuthStateChange pegará as atualizações se o usuário recarregar,
+      // mas podemos forçar um getSession se quisermos, porém a própria chamada já resolve.
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return { user, loading, signIn, signOut, updateUser, isAdmin: !!user }
 }

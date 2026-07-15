@@ -5,9 +5,10 @@
  *  - Mostra o nome do cliente no ticket já vendido (ao passar o mouse / long-press)
  *  - Suporta seleção com popup de cota (50% / 100%) por número
  *  - Header com totais e ações rápidas (limpar seleção)
+ *  - Agrupa tickets por número para suportar meia-cota (2 slots por número)
  */
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useMemo } from 'react'
 import { cn } from '@/lib/utils'
 import { QuotaSelector } from '@/components/raffle/QuotaSelector'
 import type { Ticket, TicketQuota } from '@/types'
@@ -31,16 +32,11 @@ export function OperatorTicketGrid({
   onSetQuota,
   onClearSelection,
 }: OperatorTicketGridProps) {
-  const available  = tickets.filter((t) => t.status === 'available').length
-  const pending    = tickets.filter((t) => t.status === 'pending').length
-  const confirmed  = tickets.filter((t) => t.status === 'confirmed').length
-  const hasSelection = selectedNumbers.length > 0
-
   /** Número cujo popup de cota está aberto */
   const [popupNumber, setPopupNumber] = useState<number | null>(null)
 
   const handleTicketClick = useCallback(
-    (ticket: Ticket) => {
+    (ticket: Pick<Ticket, 'number' | 'status'>) => {
       if (ticket.status !== 'available') return
 
       // Se já está selecionado, desseleciona
@@ -70,21 +66,78 @@ export function OperatorTicketGrid({
     [onSetQuota]
   )
 
+  // ── Agrupa tickets por número e calcula estado efetivo ────────────────────
+  // Um número pode ter até 2 registros quando há meia cota:
+  //   quota=50 & pending  (primeira metade vendida)
+  //   quota=50 & available (segunda metade disponível)
+  const uniqueNumbers = useMemo(() => {
+    const byNumber = new Map<number, Ticket[]>()
+    for (const t of tickets) {
+      const arr = byNumber.get(t.number) ?? []
+      arr.push(t)
+      byNumber.set(t.number, arr)
+    }
+
+    return Array.from(byNumber.entries())
+      .sort(([a], [b]) => a - b)
+      .map(([number, slots]) => {
+        const primarySlot = slots[0]
+        const has100Available = slots.some(s => s.quota === 100 && s.status === 'available')
+        const has50Available  = slots.some(s => s.quota === 50  && s.status === 'available')
+        const has50Pending    = slots.some(s => s.quota === 50  && s.status === 'pending')
+        const has50Confirmed  = slots.some(s => s.quota === 50  && s.status === 'confirmed')
+
+        let effectiveStatus: Ticket['status']
+        let isHalfAvailable = false
+
+        if (has100Available) {
+          effectiveStatus = 'available'
+        } else if (has50Available && (has50Pending || has50Confirmed)) {
+          // Uma metade já vendida, a outra ainda disponível
+          effectiveStatus = 'available'
+          isHalfAvailable = true
+        } else if (has50Available) {
+          // Apenas slot de 50% available (cobre caso isolado)
+          effectiveStatus = 'available'
+        } else {
+          effectiveStatus = primarySlot.status
+        }
+
+        return { number, primarySlot, effectiveStatus, isHalfAvailable }
+      })
+  }, [tickets])
+
+  // ── Derivados de contagem (baseados nos tickets brutos) ───────────────────
+  // Para os mini-stats, conta por número único
+  const uniqueByNumber = useMemo(() => {
+    const seen = new Set<number>()
+    let available = 0, pending = 0, confirmed = 0
+    for (const { effectiveStatus } of uniqueNumbers) {
+      if (effectiveStatus === 'available') available++
+      else if (effectiveStatus === 'pending') pending++
+      else if (effectiveStatus === 'confirmed') confirmed++
+      seen.add(seen.size) // just tracking
+    }
+    return { available, pending, confirmed }
+  }, [uniqueNumbers])
+
+  const hasSelection = selectedNumbers.length > 0
+
   return (
     <div className="space-y-3">
       {/* ── Mini-stats ── */}
       <div className="flex flex-wrap gap-2 text-[12px]">
         <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 border border-white/8 text-foreground">
           <span className="w-2 h-2 rounded-full bg-white/30 inline-block" />
-          {available} livres
+          {uniqueByNumber.available} livres
         </span>
         <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F5B92F]/10 border border-[#F5B92F]/20 text-[#F5B92F]">
           <span className="w-2 h-2 rounded-full bg-[#F5B92F] inline-block" />
-          {pending} pendentes
+          {uniqueByNumber.pending} pendentes
         </span>
         <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive">
           <span className="w-2 h-2 rounded-full bg-destructive inline-block" />
-          {confirmed} vendidos
+          {uniqueByNumber.confirmed} vendidos
         </span>
 
         {hasSelection && (
@@ -99,19 +152,19 @@ export function OperatorTicketGrid({
 
       {/* ── Grid ── */}
       <div className="grid grid-cols-5 xs:grid-cols-6 sm:grid-cols-8 md:grid-cols-10 gap-1.5">
-        {tickets.map((ticket) => {
-          const isSelected  = selectedNumbers.includes(ticket.number)
-          const quota       = quotaMap[ticket.number]
-          const is50        = isSelected && quota === 50
-          const isAvailable = ticket.status === 'available'
-          const isOpen      = popupNumber === ticket.number
+        {uniqueNumbers.map(({ number, primarySlot, effectiveStatus, isHalfAvailable }) => {
+          const isSelected = selectedNumbers.includes(number)
+          const quota = quotaMap[number]
+          const is50 = isSelected && quota === 50
+          const isAvailable = effectiveStatus === 'available'
+          const isOpen = popupNumber === number
 
           return (
-            <div key={ticket.id} className="relative">
+            <div key={primarySlot.id} className="relative">
               <button
-                onClick={() => handleTicketClick(ticket)}
+                onClick={() => handleTicketClick({ number, status: effectiveStatus })}
                 disabled={!isAvailable}
-                aria-label={`Número ${ticket.number} - ${ticket.status}${isSelected ? ` - ${quota ?? 100}% selecionado` : ''}`}
+                aria-label={`Número ${number} - ${effectiveStatus}${isSelected ? ` - ${quota ?? 100}% selecionado` : ''}${isHalfAvailable ? ' - 50% disponível' : ''}`}
                 aria-pressed={isSelected}
                 aria-expanded={isOpen}
                 className={cn(
@@ -120,23 +173,23 @@ export function OperatorTicketGrid({
                   'min-h-[40px] relative',
                   // Disponível (não selecionado)
                   isAvailable && !isSelected &&
-                    'bg-white/6 text-foreground border border-white/10 hover:bg-primary/15 hover:border-primary/30 hover:text-primary cursor-pointer',
+                  'bg-white/6 text-foreground border border-white/10 hover:bg-primary/15 hover:border-primary/30 hover:text-primary cursor-pointer',
                   // Selecionado 100%
                   isAvailable && isSelected && !is50 &&
-                    'gradient-accent text-white scale-105 shadow-button border-transparent cursor-pointer',
+                  'gradient-accent text-white scale-105 shadow-button border-transparent cursor-pointer',
                   // Selecionado 50% (amarelo)
                   isAvailable && is50 &&
-                    'bg-[#F5B92F]/20 text-[#F5B92F] border border-[#F5B92F]/50 scale-105 shadow-button cursor-pointer',
+                  'bg-[#F5B92F]/20 text-[#F5B92F] border border-[#F5B92F]/50 scale-105 shadow-button cursor-pointer',
                   // Pendente
-                  ticket.status === 'pending' &&
-                    'bg-[#F5B92F]/10 text-[#F5B92F] border border-[#F5B92F]/20 cursor-not-allowed opacity-80',
+                  effectiveStatus === 'pending' &&
+                  'bg-[#F5B92F]/10 text-[#F5B92F] border border-[#F5B92F]/20 cursor-not-allowed opacity-80',
                   // Confirmado
-                  ticket.status === 'confirmed' &&
-                    'bg-destructive/10 text-destructive border border-destructive/20 cursor-not-allowed opacity-70'
+                  effectiveStatus === 'confirmed' &&
+                  'bg-destructive/10 text-destructive border border-destructive/20 cursor-not-allowed opacity-70'
                 )}
               >
-                {String(ticket.number).padStart(2, '0')}
-                {/* Badge de cota */}
+                {String(number).padStart(2, '0')}
+                {/* Badge de cota quando selecionado */}
                 {isSelected && (
                   <span
                     className={cn(
@@ -149,14 +202,24 @@ export function OperatorTicketGrid({
                     {is50 ? '½' : '1'}
                   </span>
                 )}
+                {/* Indicador de meia cota disponível (não selecionado) */}
+                {!isSelected && isHalfAvailable && (
+                  <span
+                    className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#F5B92F] text-black text-[8px] font-bold flex items-center justify-center leading-none"
+                    title="50% disponível"
+                  >
+                    ½
+                  </span>
+                )}
               </button>
 
               {/* Popup de seleção de cota */}
               {isOpen && (
                 <QuotaSelector
-                  number={ticket.number}
+                  number={number}
                   ticketPrice={ticketPrice}
-                  onSelect={(quota, customAmount) => handleQuotaSelect(ticket.number, quota, customAmount)}
+                  isHalfAvailable={isHalfAvailable}
+                  onSelect={(quota, customAmount) => handleQuotaSelect(number, quota, customAmount)}
                   onClose={() => setPopupNumber(null)}
                 />
               )}

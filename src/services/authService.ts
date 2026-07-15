@@ -21,4 +21,10 @@ export const authService = {
   onAuthStateChange(callback: Parameters<typeof supabase.auth.onAuthStateChange>[0]) {
     return supabase.auth.onAuthStateChange(callback)
   },
+
+  async updateUser(attributes: { email?: string; password?: string }) {
+    const { data, error } = await supabase.auth.updateUser(attributes)
+    if (error) throw error
+    return data
+  },
 }

@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useMemo } from 'react'
 import { cn } from '@/lib/utils'
 import { QuotaSelector } from './QuotaSelector'
 import type { Ticket, TicketQuota } from '@/types'
@@ -56,6 +56,51 @@ export function TicketGrid({
     [onSelectQuota]
   )
 
+  // ── Agrupa tickets por número e calcula o estado efetivo ──────────────────
+  // Um número pode ter até 2 registros quando há meia cota.
+  // Estado efetivo:
+  //   - Qualquer slot quota=100 & available → 'available' (inteiro disponível)
+  //   - Um slot quota=50 & available (par ainda disponível) → 'half' (meia disponível)
+  //   - Todos os slots confirmed/pending → usa o status do slot principal
+  const uniqueNumbers = useMemo(() => {
+    const byNumber = new Map<number, Ticket[]>()
+    for (const t of tickets) {
+      const arr = byNumber.get(t.number) ?? []
+      arr.push(t)
+      byNumber.set(t.number, arr)
+    }
+
+    return Array.from(byNumber.entries())
+      .sort(([a], [b]) => a - b)
+      .map(([number, slots]) => {
+        // Slot de referência (para id, etc.)
+        const primarySlot = slots[0]
+
+        const has100Available = slots.some(s => s.quota === 100 && s.status === 'available')
+        const has50Available  = slots.some(s => s.quota === 50  && s.status === 'available')
+        const has50Pending    = slots.some(s => s.quota === 50  && s.status === 'pending')
+        const has50Confirmed  = slots.some(s => s.quota === 50  && s.status === 'confirmed')
+
+        let effectiveStatus: Ticket['status']
+        let isHalfAvailable = false  // meia cota ainda disponível (a outra metade foi vendida)
+
+        if (has100Available) {
+          effectiveStatus = 'available'
+        } else if (has50Available && (has50Pending || has50Confirmed)) {
+          // Uma metade já vendida, a outra ainda disponível
+          effectiveStatus = 'available'
+          isHalfAvailable = true
+        } else if (has50Available && !has50Pending && !has50Confirmed) {
+          // Apenas slot available de 50% (isolado — não deve ocorrer, mas cobre o caso)
+          effectiveStatus = 'available'
+        } else {
+          effectiveStatus = primarySlot.status
+        }
+
+        return { number, id: primarySlot.id, effectiveStatus, isHalfAvailable }
+      })
+  }, [tickets])
+
   return (
     /*
      * Mobile (< 375px): 5 cols
@@ -64,19 +109,20 @@ export function TicketGrid({
      * md (768px+): 10 cols
      */
     <div className="grid grid-cols-5 xs:grid-cols-6 sm:grid-cols-8 md:grid-cols-10 gap-1.5">
-      {tickets.map((ticket) => {
-        const isSelected  = selectedNumbers.includes(ticket.number)
-        const quota       = quotaMap[ticket.number]
+      {uniqueNumbers.map(({ number, id, effectiveStatus, isHalfAvailable }) => {
+        const ticket = { number, id, status: effectiveStatus } as Ticket
+        const isSelected  = selectedNumbers.includes(number)
+        const quota       = quotaMap[number]
         const is50        = isSelected && quota === 50
-        const isAvailable = ticket.status === 'available'
-        const isOpen      = popupNumber === ticket.number
+        const isAvailable = effectiveStatus === 'available'
+        const isOpen      = popupNumber === number
 
         return (
-          <div key={ticket.id} className="relative">
+          <div key={id} className="relative">
             <button
               onClick={() => handleTicketClick(ticket)}
               disabled={!isAvailable}
-              aria-label={`Número ${ticket.number} - ${ticket.status}${isSelected ? ` - ${quota ?? 100}% selecionado` : ''}`}
+              aria-label={`Número ${number} - ${effectiveStatus}${isSelected ? ` - ${quota ?? 100}% selecionado` : ''}${isHalfAvailable ? ' - 50% disponível' : ''}`}
               aria-pressed={isSelected}
               aria-expanded={isOpen}
               className={cn(
@@ -93,14 +139,14 @@ export function TicketGrid({
                 isAvailable && is50 &&
                   'bg-[#F5B92F]/20 text-[#F5B92F] border border-[#F5B92F]/50 scale-105 shadow-button cursor-pointer',
                 // Pendente
-                ticket.status === 'pending' &&
+                effectiveStatus === 'pending' &&
                   'bg-[#F5B92F]/10 text-[#F5B92F] border border-[#F5B92F]/20 cursor-not-allowed opacity-80',
                 // Confirmado
-                ticket.status === 'confirmed' &&
+                effectiveStatus === 'confirmed' &&
                   'bg-destructive/10 text-destructive border border-destructive/20 cursor-not-allowed opacity-70'
               )}
             >
-              {String(ticket.number).padStart(2, '0')}
+              {String(number).padStart(2, '0')}
               {/* Badge da cota quando selecionado */}
               {isSelected && (
                 <span
@@ -114,14 +160,24 @@ export function TicketGrid({
                   {is50 ? '½' : '1'}
                 </span>
               )}
+              {/* Indicador de meia cota disponível (não selecionado) */}
+              {!isSelected && isHalfAvailable && (
+                <span
+                  className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#F5B92F] text-black text-[8px] font-bold flex items-center justify-center leading-none"
+                  title="50% disponível"
+                >
+                  ½
+                </span>
+              )}
             </button>
 
             {/* Popup de seleção de cota */}
             {isOpen && (
               <QuotaSelector
-                number={ticket.number}
+                number={number}
                 ticketPrice={ticketPrice}
-                onSelect={(quota, customAmount) => handleQuotaSelect(ticket.number, quota, customAmount)}
+                isHalfAvailable={isHalfAvailable}
+                onSelect={(quota, customAmount) => handleQuotaSelect(number, quota, customAmount)}
                 onClose={() => setPopupNumber(null)}
               />
             )}

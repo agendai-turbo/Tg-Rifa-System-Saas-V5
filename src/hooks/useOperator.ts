@@ -9,7 +9,7 @@
  *  4. Confirma → cria pedido JÁ como "confirmed" (venda presencial = pagamento à vista)
  */
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useRef } from 'react'
 import { orderService }    from '@/services/orderService'
 import { customerService } from '@/services/customerService'
 import type { Customer, Raffle, CreateOrderPayload, TicketQuota } from '@/types'
@@ -51,6 +51,11 @@ export function useOperator() {
   // ── Estado de loading/erro ────────────────────────────────
   const [loading, setLoading] = useState(false)
   const [error,   setError]   = useState<string | null>(null)
+
+  // ── Guard de reentrância (evita double submit) ────────────
+  // Usamos ref em vez de state para bloquear imediatamente,
+  // antes do ciclo de re-renderização do React.
+  const submittingRef = useRef(false)
 
   // ── Resultado da última venda (para exibir confirmação) ───
   const [lastSale, setLastSale] = useState<OperatorSaleResult | null>(null)
@@ -200,6 +205,9 @@ export function useOperator() {
    */
   const confirmSale = useCallback(async (): Promise<void> => {
     if (!selectedRaffle || !selectedCustomer || selectedNumbers.length === 0) return
+    // Guard: impede duplo clique / chamada simultânea
+    if (submittingRef.current) return
+    submittingRef.current = true
 
     setLoading(true)
     setError(null)
@@ -246,6 +254,7 @@ export function useOperator() {
       setError((e as Error).message)
     } finally {
       setLoading(false)
+      submittingRef.current = false
     }
   }, [selectedRaffle, selectedCustomer, selectedNumbers, quotaMap, customAmountMap, customPercentageMap])
 
@@ -256,6 +265,9 @@ export function useOperator() {
    */
   const confirmCreditSale = useCallback(async (): Promise<void> => {
     if (!selectedRaffle || !selectedCustomer || selectedNumbers.length === 0) return
+    // Guard: impede duplo clique / chamada simultânea
+    if (submittingRef.current) return
+    submittingRef.current = true
 
     setLoading(true)
     setError(null)
@@ -302,6 +314,7 @@ export function useOperator() {
       setError((e as Error).message)
     } finally {
       setLoading(false)
+      submittingRef.current = false
     }
   }, [selectedRaffle, selectedCustomer, selectedNumbers, quotaMap, customAmountMap, customPercentageMap])
 

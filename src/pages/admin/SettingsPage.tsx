@@ -4,18 +4,20 @@ import { LogoUploader }        from '@/components/admin/LogoUploader'
 import { useSettings }         from '@/hooks/useSettings'
 import { useSettingsContext }  from '@/context/SettingsContext'
 import { settingsService }     from '@/services/settingsService'
+import { useAuth }             from '@/hooks/useAuth'
 import { Button }              from '@/components/ui/button'
 import { Input }               from '@/components/ui/input'
 import { Label }               from '@/components/ui/label'
 import {
   Settings, Save, CheckCircle2,
   MessageCircle, QrCode, Trophy,
-  Building2, ImageIcon,
+  Building2, ImageIcon, LockKeyhole
 } from 'lucide-react'
 
 export function SettingsPage() {
   const { settings, loading, error, saveSettings } = useSettings()
-  const { refreshSettings }                         = useSettingsContext()
+  const { refreshSettings }                        = useSettingsContext()
+  const { user, updateUser }                       = useAuth()
 
   // ── Pagamento e Contato ──────────────────────────────────
   const [pixKey,     setPixKey]     = useState('')
@@ -44,6 +46,15 @@ export function SettingsPage() {
   // URL exibida no uploader (pode ser a atual ou null ao remover)
   const [logoDisplayUrl, setLogoDisplayUrl] = useState<string | null>(null)
 
+  // ── Acesso e Segurança ───────────────────────────────────
+  const [email,         setEmail]         = useState('')
+  const [password,      setPassword]      = useState('')
+  const [confirmPass,   setConfirmPass]   = useState('')
+  const [savingSec,     setSavingSec]     = useState(false)
+  const [savedSec,      setSavedSec]      = useState(false)
+  const [secError,      setSecError]      = useState('')
+  const [secSuccess,    setSecSuccess]    = useState('')
+
   // Preenche os campos quando as settings carregarem
   useEffect(() => {
     if (!loading) {
@@ -57,6 +68,12 @@ export function SettingsPage() {
       setRemoveLogo(false)
     }
   }, [loading, settings])
+
+  useEffect(() => {
+    if (user?.email) {
+      setEmail(user.email)
+    }
+  }, [user])
 
   // ── Handlers ─────────────────────────────────────────────
 
@@ -122,6 +139,49 @@ export function SettingsPage() {
 
   // Botão salvar logo ativo apenas se houver mudança pendente
   const logoHasChanges = Boolean(logoFile) || removeLogo
+
+  const handleSaveSecurity = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSecError('')
+    setSecSuccess('')
+    
+    const updates: { email?: string; password?: string } = {}
+    
+    if (email !== user?.email) {
+      updates.email = email
+    }
+    
+    if (password) {
+      if (password.length < 6) {
+        return setSecError('A nova senha deve ter pelo menos 6 caracteres.')
+      }
+      if (password !== confirmPass) {
+        return setSecError('As senhas não coincidem.')
+      }
+      updates.password = password
+    }
+    
+    if (Object.keys(updates).length === 0) return
+
+    setSavingSec(true)
+    try {
+      await updateUser(updates)
+      setSavedSec(true)
+      setTimeout(() => setSavedSec(false), 3000)
+      
+      if (updates.email) {
+        setSecSuccess('E-mail atualizado. Você precisará confirmar nos links enviados para ambos os e-mails (antigo e novo) para efetivar a troca.')
+      } else {
+        setSecSuccess('Senha atualizada com sucesso.')
+      }
+      setPassword('')
+      setConfirmPass('')
+    } catch (e) {
+      setSecError((e as Error).message)
+    } finally {
+      setSavingSec(false)
+    }
+  }
 
   return (
     <AdminLayout>
@@ -416,6 +476,80 @@ export function SettingsPage() {
                 </Button>
               </form>
             )}
+          </div>
+        </div>
+
+        {/* ══════════════════════════════════════════════════
+            CARD 5 — Acesso e Segurança
+        ══════════════════════════════════════════════════ */}
+        <div className="rounded-2xl border border-white/6 bg-card shadow-card overflow-hidden">
+          <div className="p-5 border-b border-white/6">
+            <h2 className="text-[15px] font-semibold text-foreground flex items-center gap-2">
+              <LockKeyhole className="w-4 h-4 text-primary" strokeWidth={1.75} />
+              Acesso e Segurança
+            </h2>
+            <p className="text-[12px] text-muted-foreground mt-1">
+              Altere seu e-mail de acesso ou sua senha. (Caso altere o e-mail, será necessário confirmá-lo através dos links enviados para sua caixa de entrada).
+            </p>
+          </div>
+          <div className="p-5">
+            <form onSubmit={handleSaveSecurity} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="sec-email">E-mail de acesso</Label>
+                <Input
+                  id="sec-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="admin@exemplo.com"
+                  required
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="sec-pass">Nova Senha (deixe em branco para não alterar)</Label>
+                <Input
+                  id="sec-pass"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Mínimo 6 caracteres"
+                />
+              </div>
+
+              {password && (
+                <div className="space-y-2">
+                  <Label htmlFor="sec-confirm">Confirme a Nova Senha</Label>
+                  <Input
+                    id="sec-confirm"
+                    type="password"
+                    value={confirmPass}
+                    onChange={(e) => setConfirmPass(e.target.value)}
+                    placeholder="Repita a senha"
+                  />
+                </div>
+              )}
+
+              {secError && (
+                <div className="rounded-xl bg-destructive/10 border border-destructive/20 px-3 py-2.5">
+                  <p className="text-[12px] text-destructive">{secError}</p>
+                </div>
+              )}
+
+              {secSuccess && (
+                <div className="rounded-xl bg-[#3DD16A]/10 border border-[#3DD16A]/20 px-3 py-2.5">
+                  <p className="text-[12px] text-[#3DD16A]">{secSuccess}</p>
+                </div>
+              )}
+
+              <Button type="submit" disabled={savingSec} className="w-full sm:w-auto">
+                {savingSec ? 'Salvando…' : savedSec ? (
+                  <><CheckCircle2 className="w-4 h-4" strokeWidth={2} />Salvo!</>
+                ) : (
+                  <><Save className="w-4 h-4" strokeWidth={1.75} />Salvar segurança</>
+                )}
+              </Button>
+            </form>
           </div>
         </div>
 

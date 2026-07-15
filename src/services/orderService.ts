@@ -55,14 +55,21 @@ export const orderService = {
     if (orderError) throw orderError
 
     // 3. Reserva os tickets (com mapa de cotas se fornecido)
-    await ticketService.reserveTickets(
-      payload.ticket_numbers,
-      payload.raffle_id,
-      order.id,
-      payload.quota_map,
-      payload.custom_amount_map,
-      payload.custom_percentage_map
-    )
+    try {
+      await ticketService.reserveTickets(
+        payload.ticket_numbers,
+        payload.raffle_id,
+        order.id,
+        payload.quota_map,
+        payload.custom_amount_map,
+        payload.custom_percentage_map
+      )
+    } catch (reservationError) {
+      // Se falhar (ex: trigger bloqueou, número já vendido simultaneamente),
+      // apagamos o pedido para não deixar lixo ("sem tickets")
+      await supabase.from('orders').delete().eq('id', order.id)
+      throw reservationError
+    }
 
     return order
   },

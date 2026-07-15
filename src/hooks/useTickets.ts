@@ -52,22 +52,37 @@ export function useTickets(raffleId: string) {
    */
   const isNumberAvailableForSelection = useCallback(
     (number: number, quota: TicketQuota) => {
-      const ticket = tickets.find((t) => t.number === number)
-      if (!ticket || ticket.status !== 'available') return false
+      // Todos os tickets desse número
+      const numberTickets = tickets.filter((t) => t.number === number)
 
       if (quota === 100) {
-        // Não pode selecionar 100% se o número já está selecionado
-        return !selectedNumbers.includes(number)
+        // Pode selecionar 100% apenas se existe um slot quota=100 & available
+        // e o número não está na seleção atual
+        const slot100 = numberTickets.find(
+          (t) => t.quota === 100 && t.status === 'available'
+        )
+        return !!slot100 && !selectedNumbers.includes(number)
       }
 
-      // Para 50%: conta quantas seleções de 50% já existem para esse número
-      const currentQuota = quotaMap[number]
-      if (!selectedNumbers.includes(number)) return true
-      // Já está selecionado — só faz sentido se estava em 100% (não pode duplicar)
-      return currentQuota === undefined
+      // Para 50%: verifica se há slot quota=50 & available OU slot quota=100 & available
+      // (caso quota=100, será convertido na hora da reserva)
+      if (selectedNumbers.includes(number) && (quotaMap[number] ?? 100) === 50) {
+        // Já está selecionado como 50% — não pode selecionar de novo
+        return false
+      }
+
+      const hasAvailable50 = numberTickets.some(
+        (t) => t.quota === 50 && t.status === 'available'
+      )
+      const hasAvailable100 = numberTickets.some(
+        (t) => t.quota === 100 && t.status === 'available'
+      )
+
+      return hasAvailable50 || hasAvailable100
     },
     [tickets, selectedNumbers, quotaMap]
   )
+
 
   /**
    * Define (ou redefine) a cota de um número já selecionado.

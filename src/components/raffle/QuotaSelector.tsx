@@ -13,11 +13,12 @@ import type { TicketQuota } from '@/types'
 interface QuotaSelectorProps {
   number: number
   ticketPrice: number
+  isHalfAvailable?: boolean
   onSelect: (quota: TicketQuota | 'custom', customAmount?: number) => void
   onClose: () => void
 }
 
-export function QuotaSelector({ number, ticketPrice, onSelect, onClose }: QuotaSelectorProps) {
+export function QuotaSelector({ number, ticketPrice, isHalfAvailable = false, onSelect, onClose }: QuotaSelectorProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [showCustomInput, setShowCustomInput] = useState(false)
   const [customValue, setCustomValue] = useState('')
@@ -98,22 +99,24 @@ export function QuotaSelector({ number, ticketPrice, onSelect, onClose }: QuotaS
       {/* Modo: Seleção de cotas padrão */}
       {!showCustomInput && (
         <div className="flex flex-col gap-1.5">
-          <button
-            onClick={() => onSelect(100)}
-            className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl
-                       bg-primary/12 border border-primary/30 text-primary
-                       hover:bg-primary/22 hover:border-primary/50
-                       transition-all duration-150 text-left group"
-            aria-label={`Comprar 100% da cota por ${formatCurrency(price100)}`}
-          >
-            <div>
-              <p className="text-[12px] font-bold leading-tight">100% da Cota</p>
-              <p className="text-[10px] text-primary/70 leading-tight">Número inteiro</p>
-            </div>
-            <span className="text-[13px] font-bold shrink-0">
-              {formatCurrency(price100)}
-            </span>
-          </button>
+          {!isHalfAvailable && (
+            <button
+              onClick={() => onSelect(100)}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl
+                         bg-primary/12 border border-primary/30 text-primary
+                         hover:bg-primary/22 hover:border-primary/50
+                         transition-all duration-150 text-left group"
+              aria-label={`Comprar 100% da cota por ${formatCurrency(price100)}`}
+            >
+              <div>
+                <p className="text-[12px] font-bold leading-tight">100% da Cota</p>
+                <p className="text-[10px] text-primary/70 leading-tight">Número inteiro</p>
+              </div>
+              <span className="text-[13px] font-bold shrink-0">
+                {formatCurrency(price100)}
+              </span>
+            </button>
+          )}
 
           <button
             onClick={() => onSelect(50)}

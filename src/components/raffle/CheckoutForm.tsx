@@ -39,6 +39,7 @@ export function CheckoutForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (loading) return   // guard: impede duplo envio
     setError('')
 
     if (!name.trim()) return setError('Informe seu nome.')
