@@ -50,5 +50,6 @@ export function generateRaffleSlug(name: string, date: Date = new Date()): strin
     .replace(/-+/g, '-')                       // hífens duplos → um
     .slice(0, 60)                              // limita comprimento
 
-  return `${day}-${month}-${year}-${safeName}`
+  const uniqueHash = Math.random().toString(36).substring(2, 6)
+  return `${day}-${month}-${year}-${safeName}-${uniqueHash}`
 }
