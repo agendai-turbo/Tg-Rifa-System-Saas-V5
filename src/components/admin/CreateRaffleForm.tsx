@@ -46,7 +46,7 @@ export function CreateRaffleForm({ onCreated }: CreateRaffleFormProps) {
         total_numbers: total,
         draw_date:     drawDate,
         image_url:     null,
-        status:        'active',
+        status:        'active' as const,
         closed_at:     null,
       })
 

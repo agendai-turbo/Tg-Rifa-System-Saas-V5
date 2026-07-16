@@ -21,6 +21,26 @@ export function formatPhone(phone: string): string {
 }
 
 export function formatDate(dateStr: string): string {
+  // CORREÇÃO: Parse manual para evitar problemas de timezone
+  // "2026-08-20" deve sempre ser 20/08/2026, independente do timezone
+  const parts = dateStr.split('-')
+  if (parts.length === 3) {
+    const year = parseInt(parts[0])
+    const month = parseInt(parts[1]) - 1 // JavaScript months are 0-indexed
+    const day = parseInt(parts[2])
+    
+    // Cria data local (sem timezone)
+    const localDate = new Date(year, month, day)
+    
+    return new Intl.DateTimeFormat('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      timeZone: 'UTC' // Força UTC para evitar conversões
+    }).format(localDate)
+  }
+  
+  // Fallback para formatos diferentes
   return new Intl.DateTimeFormat('pt-BR', {
     day: '2-digit',
     month: '2-digit',

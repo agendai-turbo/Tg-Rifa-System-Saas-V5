@@ -13,6 +13,7 @@ export const raffleService = {
       .select('*')
       .eq('status', 'active')
       .order('created_at', { ascending: false })
+    
     if (error) throw error
     return data ?? []
   },
@@ -89,13 +90,16 @@ export const raffleService = {
   },
 
   async create(payload: Omit<Raffle, 'id' | 'slug' | 'created_at'>): Promise<Raffle> {
-    const slug = generateRaffleSlug(payload.name)
+    // Usa a draw_date da rifa em vez da data atual do sistema para o slug
+    const raffleDate = new Date(payload.draw_date)
+    const slug = generateRaffleSlug(payload.name, raffleDate)
 
     const { data, error } = await supabase
       .from('raffles')
       .insert({ ...payload, slug })
       .select()
       .single()
+
     if (error) throw error
     return data
   },
