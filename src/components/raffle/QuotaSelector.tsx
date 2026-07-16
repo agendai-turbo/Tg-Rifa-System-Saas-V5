@@ -3,6 +3,9 @@
  * Popup inline exibido ao clicar em um número disponível.
  * Permite o cliente escolher entre comprar 50% ou 100% da cota,
  * ou definir um valor customizado (abaixo de 50%).
+ * 
+ * Posicionamento inteligente: Detecta automaticamente se o popup
+ * sairia da tela e reposiciona para ficar sempre visível.
  */
 
 import { useState, useEffect, useRef } from 'react'
@@ -23,6 +26,108 @@ export function QuotaSelector({ number, ticketPrice, isHalfAvailable = false, on
   const [showCustomInput, setShowCustomInput] = useState(false)
   const [customValue, setCustomValue] = useState('')
   const customInputRef = useRef<HTMLInputElement>(null)
+  const [position, setPosition] = useState({ x: 'center', y: 'top' })
+
+  // Posicionamento inteligente - ajusta automaticamente para ficar sempre visível
+  useEffect(() => {
+    if (!containerRef.current) return
+
+    const adjustPosition = () => {
+      const popup = containerRef.current
+      if (!popup) return
+
+      // Encontra o elemento pai (o botão do número)
+      const parent = popup.parentElement
+      if (!parent) return
+
+      const parentRect = parent.getBoundingClientRect()
+      const viewport = {
+        width: window.innerWidth,
+        height: window.innerHeight
+      }
+
+      // Largura do popup (240px conforme CSS)
+      const popupWidth = 240
+      const popupHeight = 180 // Estimativa da altura
+      const margin = 16
+
+      let newX = 'center'
+      let newY = 'top'
+
+      // Calcula onde o popup ficaria se centralizado
+      const centeredLeft = parentRect.left + (parentRect.width / 2) - (popupWidth / 2)
+      const centeredRight = centeredLeft + popupWidth
+
+      // Verifica horizontalmente
+      if (centeredRight > viewport.width - margin) {
+        // Sairia pela direita, alinha à direita
+        newX = 'right'
+      } else if (centeredLeft < margin) {
+        // Sairia pela esquerda, alinha à esquerda
+        newX = 'left'
+      }
+
+      // Verifica verticalmente
+      const topPosition = parentRect.top - popupHeight - 8
+      if (topPosition < margin) {
+        // Não cabe em cima, coloca embaixo
+        newY = 'bottom'
+      }
+
+      setPosition({ x: newX, y: newY })
+    }
+
+    // Aguarda um frame para garantir que o DOM está renderizado
+    const timer = setTimeout(adjustPosition, 16)
+    
+    // Reajusta se a tela for redimensionada
+    const handleResize = () => {
+      setTimeout(adjustPosition, 16)
+    }
+    
+    window.addEventListener('resize', handleResize)
+    
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('resize', handleResize)
+    }
+  }, [showCustomInput]) // Recalcula quando muda de modo (altura diferente)
+
+  // Calcula classes CSS baseado na posição
+  const getPositionClasses = () => {
+    const baseClasses = "absolute z-50 w-[240px]"
+    
+    let positionClasses = ""
+    let arrowClasses = ""
+
+    // Posicionamento vertical
+    if (position.y === 'top') {
+      positionClasses += " bottom-[calc(100%+8px)]"
+      arrowClasses = "absolute -bottom-[6px] w-3 h-3 border-r border-b border-white/12 bg-[#1a1a24] rotate-45"
+    } else {
+      positionClasses += " top-[calc(100%+8px)]"
+      arrowClasses = "absolute -top-[6px] w-3 h-3 border-l border-t border-white/12 bg-[#1a1a24] rotate-45"
+    }
+
+    // Posicionamento horizontal
+    if (position.x === 'center') {
+      positionClasses += " left-1/2 -translate-x-1/2"
+      arrowClasses += " left-1/2 -translate-x-1/2"
+    } else if (position.x === 'left') {
+      positionClasses += " left-0"
+      arrowClasses += " left-4"
+    } else { // right
+      positionClasses += " right-0"
+      arrowClasses += " right-4"
+    }
+
+    return {
+      container: `${baseClasses} ${positionClasses} rounded-2xl border border-white/12 bg-[#1a1a24] shadow-card-hover p-3 space-y-2 animate-in fade-in zoom-in-95 duration-150`,
+      arrow: arrowClasses
+    }
+  }
+
+  const classes = getPositionClasses()
 
   // Fecha ao clicar fora
   useEffect(() => {
@@ -74,13 +179,10 @@ export function QuotaSelector({ number, ticketPrice, isHalfAvailable = false, on
       role="dialog"
       aria-modal="true"
       aria-label={`Selecionar cota do número ${String(number).padStart(2, '0')}`}
-      className="absolute z-50 bottom-[calc(100%+8px)] left-1/2 -translate-x-1/2 w-[240px]
-                 rounded-2xl border border-white/12 bg-[#1a1a24] shadow-card-hover p-3 space-y-2
-                 animate-in fade-in zoom-in-95 duration-150"
+      className={classes.container}
     >
       {/* Seta */}
-      <div className="absolute -bottom-[6px] left-1/2 -translate-x-1/2 w-3 h-3
-                      border-r border-b border-white/12 bg-[#1a1a24] rotate-45" />
+      <div className={classes.arrow} />
 
       {/* Header */}
       <div className="flex items-center justify-between">

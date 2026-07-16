@@ -299,6 +299,35 @@ export function RaffleDashboardModal({ raffle, open, onClose }: Props) {
 
   // ── PDF ───────────────────────────────────────────────────────────────────────
   const handleGeneratePDF = () => {
+    // Calcular dados financeiros para o PDF
+    let totalRevenue = 0 // Valor total das vendas (confirmados + fiados)
+    let paidRevenue = 0  // Valor recebido (confirmados sem fiado)
+    let pendingRevenue = 0 // Valor pendente (fiados)
+    let totalTicketsSold = 0
+
+    activeOrders.forEach((order) => {
+      const orderAmount = order.tickets?.reduce((sum, ticket) => {
+        if (ticket.custom_amount) {
+          return sum + Number(ticket.custom_amount)
+        }
+        const quota = ticket.quota ?? 100
+        return sum + (raffle.ticket_price * (quota / 100))
+      }, 0) ?? 0
+
+      totalTicketsSold += order.tickets?.length ?? 0
+
+      if (order.status === 'confirmed') {
+        if (order.payment_pending) {
+          pendingRevenue += orderAmount
+        } else {
+          paidRevenue += orderAmount
+        }
+        totalRevenue += orderAmount
+      }
+    })
+
+    const totalExpected = raffle.total_numbers * raffle.ticket_price
+
     const now = new Intl.DateTimeFormat('pt-BR', {
       day: '2-digit', month: '2-digit', year: 'numeric',
       hour: '2-digit', minute: '2-digit',
@@ -311,7 +340,21 @@ export function RaffleDashboardModal({ raffle, open, onClose }: Props) {
     const rows = activeOrders.flatMap((order) => {
       const nums = (order.tickets ?? []).map((t) => t.number).sort((a, b) => a - b)
       if (nums.length === 0) return []
-      return nums.map((num, idx) => `
+      
+      return nums.map((num, idx) => {
+        const ticket = order.tickets?.find(t => t.number === num)
+        const unitValue = ticket?.custom_amount 
+          ? Number(ticket.custom_amount)
+          : (raffle.ticket_price * ((ticket?.quota ?? 100) / 100))
+        
+        const nums = (order.tickets ?? []).map((t) => t.number)
+        const orderTotal = order.tickets?.reduce((sum, t) => {
+          if (t.custom_amount) return sum + Number(t.custom_amount)
+          const quota = t.quota ?? 100
+          return sum + (raffle.ticket_price * (quota / 100))
+        }, 0) ?? 0
+
+        return `
         <tr>
           <td style="padding:6px 10px;border:1px solid #e5e7eb;text-align:center;">${num}</td>
           ${idx === 0
@@ -321,10 +364,13 @@ export function RaffleDashboardModal({ raffle, open, onClose }: Props) {
                    ${order.status === 'confirmed' ? 'PAGO' : 'Pendente'}
                  </span>
                </td>
+               <td rowspan="${nums.length}" style="padding:6px 10px;border:1px solid #e5e7eb;vertical-align:middle;text-align:right;">${formatCurrency(unitValue)}</td>
+               <td rowspan="${nums.length}" style="padding:6px 10px;border:1px solid #e5e7eb;vertical-align:middle;text-align:right;">${formatCurrency(orderTotal)}</td>
                <td rowspan="${nums.length}" style="padding:6px 10px;border:1px solid #e5e7eb;vertical-align:middle;">${formatDateTime(order.created_at)}</td>`
             : ''
           }
-        </tr>`)
+        </tr>`
+      })
     }).join('')
 
     const html = `<!DOCTYPE html>
@@ -349,6 +395,13 @@ export function RaffleDashboardModal({ raffle, open, onClose }: Props) {
     .summary-card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px 18px; flex: 1; min-width: 140px; }
     .summary-card .label { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #6b7280; margin-bottom: 4px; }
     .summary-card .value { font-size: 22px; font-weight: 700; }
+    .financial-summary { margin-top: 24px; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden; }
+    .financial-title { background: #f97316; color: #fff; padding: 10px 16px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+    .financial-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: #e5e7eb; }
+    .financial-item { background: #fff; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; }
+    .financial-item.highlight { background: #fffbeb; }
+    .financial-label { font-size: 10px; text-transform: uppercase; letter-spacing: .03em; color: #6b7280; }
+    .financial-value { font-size: 16px; font-weight: 700; color: #111; }
     .footer { margin-top: 24px; padding-top: 16px; border-top: 1px solid #e5e7eb; font-size: 11px; color: #9ca3af; text-align: right; }
   </style>
 </head>
@@ -369,10 +422,10 @@ export function RaffleDashboardModal({ raffle, open, onClose }: Props) {
     <table>
       <thead>
         <tr>
-          <th>Número</th><th>Nome</th><th>Status</th><th>Data e Hora</th>
+          <th>Número</th><th>Nome</th><th>Status</th><th>Valor Unit.</th><th>Total</th><th>Data e Hora</th>
         </tr>
       </thead>
-      <tbody>${rows || '<tr><td colspan="4" style="text-align:center;padding:16px;color:#9ca3af;">Nenhum pedido registrado.</td></tr>'}</tbody>
+      <tbody>${rows || '<tr><td colspan="6" style="text-align:center;padding:16px;color:#9ca3af;">Nenhum pedido registrado.</td></tr>'}</tbody>
     </table>
     <div class="summary">
       <div class="summary-card">
@@ -390,6 +443,47 @@ export function RaffleDashboardModal({ raffle, open, onClose }: Props) {
       <div class="summary-card">
         <div class="label">Disponíveis</div>
         <div class="value" style="color:#6b7280;">${availableCount}</div>
+      </div>
+    </div>
+    <div class="financial-summary">
+      <div class="financial-title">Resumo Financeiro</div>
+      <div class="financial-grid">
+        <div class="financial-item">
+          <span class="financial-label">Total de Bilhetes Vendidos</span>
+          <span class="financial-value">${totalTicketsSold}</span>
+        </div>
+        <div class="financial-item">
+          <span class="financial-label">Bilhetes Pagos</span>
+          <span class="financial-value" style="color:#059669;">${confirmedCount}</span>
+        </div>
+        <div class="financial-item">
+          <span class="financial-label">Bilhetes Pendentes</span>
+          <span class="financial-value" style="color:#d97706;">${fiadoCount}</span>
+        </div>
+        <div class="financial-item">
+          <span class="financial-label">Valor Arrecadado (Pago)</span>
+          <span class="financial-value" style="color:#059669;">${formatCurrency(paidRevenue)}</span>
+        </div>
+        <div class="financial-item">
+          <span class="financial-label">Valor Pendente</span>
+          <span class="financial-value" style="color:#d97706;">${formatCurrency(pendingRevenue)}</span>
+        </div>
+        <div class="financial-item highlight">
+          <span class="financial-label">Valor Total Esperado</span>
+          <span class="financial-value" style="color:#1f2937;">${formatCurrency(totalRevenue)}</span>
+        </div>
+        <div class="financial-item">
+          <span class="financial-label">Total de Números da Ação</span>
+          <span class="financial-value">${raffle.total_numbers}</span>
+        </div>
+        <div class="financial-item">
+          <span class="financial-label">Valor Unitário do Bilhete</span>
+          <span class="financial-value">${formatCurrency(raffle.ticket_price)}</span>
+        </div>
+        <div class="financial-item highlight">
+          <span class="financial-label">Total Financeiro da Ação</span>
+          <span class="financial-value" style="color:#f97316;">${formatCurrency(totalExpected)}</span>
+        </div>
       </div>
     </div>
     <div class="footer">Relatório gerado em: ${now}</div>

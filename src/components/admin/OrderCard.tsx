@@ -1,4 +1,5 @@
-import { CheckCircle2, XCircle, MessageCircle, Clock } from 'lucide-react'
+import { useState } from 'react'
+import { CheckCircle2, XCircle, MessageCircle, Clock, AlertTriangle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { formatCurrency, formatDate } from '@/lib/utils'
@@ -24,13 +25,27 @@ const paymentMethodLabel: Record<string, string> = {
 }
 
 export function OrderCard({ order, onConfirmClick, onCancel }: OrderCardProps) {
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false)
+  const [canceling, setCanceling] = useState(false)
+
   const config  = statusConfig[order.status]
   const Icon    = config.icon
   const numbers = order.tickets?.map((t) => t.number).sort((a, b) => a - b) ?? []
   const whatsappLink = `https://wa.me/55${order.customer_whatsapp}`
 
+  const handleCancel = async () => {
+    setCanceling(true)
+    try {
+      await onCancel(order.id)
+    } finally {
+      setCanceling(false)
+      setShowCancelConfirm(false)
+    }
+  }
+
   return (
-    <div className="rounded-2xl border border-white/6 bg-card shadow-card p-4 space-y-3 hover:border-white/10 transition-colors">
+    <>
+      <div className="rounded-2xl border border-white/6 bg-card shadow-card p-4 space-y-3 hover:border-white/10 transition-colors">
       {/* Header */}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
@@ -105,7 +120,7 @@ export function OrderCard({ order, onConfirmClick, onCancel }: OrderCardProps) {
             size="sm"
             variant="destructive"
             className="flex-1"
-            onClick={() => onCancel(order.id)}
+            onClick={() => setShowCancelConfirm(true)}
           >
             <XCircle className="w-3.5 h-3.5" strokeWidth={2} />
             Cancelar
@@ -113,5 +128,55 @@ export function OrderCard({ order, onConfirmClick, onCancel }: OrderCardProps) {
         </div>
       )}
     </div>
+
+    {/* Modal de Confirmação de Cancelamento */}
+    {showCancelConfirm && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div 
+          className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+          onClick={() => !canceling && setShowCancelConfirm(false)}
+        />
+        <div className="relative bg-card border border-white/10 rounded-2xl p-6 w-full max-w-sm shadow-xl">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center">
+              <AlertTriangle className="w-5 h-5 text-destructive" strokeWidth={2} />
+            </div>
+            <div>
+              <h3 className="text-[16px] font-semibold text-foreground">Confirmar Cancelamento</h3>
+              <p className="text-[12px] text-muted-foreground">Esta ação não pode ser desfeita</p>
+            </div>
+          </div>
+          
+          <div className="space-y-2 mb-6">
+            <p className="text-[13px] text-foreground">
+              Cancelar o pedido de <span className="font-semibold">{order.customer_name}</span>?
+            </p>
+            <p className="text-[12px] text-muted-foreground">
+              Os números {numbers.map((n) => String(n).padStart(2, '0')).join(', ')} voltarão a ficar disponíveis para venda.
+            </p>
+          </div>
+
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              className="flex-1"
+              onClick={() => setShowCancelConfirm(false)}
+              disabled={canceling}
+            >
+              Voltar
+            </Button>
+            <Button
+              variant="destructive"
+              className="flex-1"
+              onClick={handleCancel}
+              disabled={canceling}
+            >
+              {canceling ? 'Cancelando...' : 'Confirmar'}
+            </Button>
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   )
 }
