@@ -13,19 +13,30 @@ export const ticketService = {
   },
 
   async generateTickets(raffleId: string, total: number): Promise<void> {
-    const tickets = Array.from({ length: total }, (_, i) => ({
-      raffle_id: raffleId,
-      number: i,
-      status: 'available' as const,
-      order_id: null,
-    }))
+    try {
+      const tickets = Array.from({ length: total }, (_, i) => ({
+        raffle_id: raffleId,
+        number: i,
+        status: 'available' as const,
+        order_id: null,
+        quota: 100 as const, // Valor padrão explícito
+      }))
 
-    // Insert in batches of 500 to avoid request size limits
-    const batchSize = 500
-    for (let i = 0; i < tickets.length; i += batchSize) {
-      const batch = tickets.slice(i, i + batchSize)
-      const { error } = await supabase.from('tickets').insert(batch)
-      if (error) throw error
+      // CORREÇÃO MOBILE: Insere em batches menores para evitar timeouts
+      const batchSize = 200 // Reduzido de 500 para 200
+      for (let i = 0; i < tickets.length; i += batchSize) {
+        const batch = tickets.slice(i, i + batchSize)
+        const { error } = await supabase.from('tickets').insert(batch)
+        if (error) throw error
+        
+        // Pequena pausa entre batches para evitar sobrecarga em mobile
+        if (i + batchSize < tickets.length) {
+          await new Promise(resolve => setTimeout(resolve, 100))
+        }
+      }
+    } catch (error) {
+      console.error('Erro ao gerar tickets:', error)
+      throw new Error(`Falha ao gerar tickets: ${error instanceof Error ? error.message : 'Erro desconhecido'}`)
     }
   },
 
@@ -33,9 +44,7 @@ export const ticketService = {
     ticketNumbers: number[],
     raffleId: string,
     orderId: string,
-    quotaMap?: Record<number, TicketQuota>,
-    customAmountMap?: Record<number, number>,
-    customPercentageMap?: Record<number, number>
+    quotaMap?: Record<number, TicketQuota>
   ): Promise<void> {
     if (!quotaMap) {
       // Compatibilidade: todos 100% — atualiza os tickets já existentes
@@ -53,24 +62,8 @@ export const ticketService = {
     // Para cada número, lida de acordo com a cota escolhida
     for (const number of ticketNumbers) {
       const quota = quotaMap[number] ?? 100
-      const customAmount = customAmountMap?.[number]
-      const customPercentage = customPercentageMap?.[number]
 
-      if (customAmount && customPercentage) {
-        // Cota customizada: cria um novo registro com valores customizados
-        const { error } = await supabase
-          .from('tickets')
-          .insert({
-            raffle_id: raffleId,
-            number,
-            quota: 100, // Armazena como 100 internamente
-            status: 'pending',
-            order_id: orderId,
-            custom_amount: customAmount,
-            custom_percentage: customPercentage,
-          })
-        if (error) throw error
-      } else if (quota === 100) {
+      if (quota === 100) {
         // Reserva o único registro quota=100 desse número
         const { error } = await supabase
           .from('tickets')

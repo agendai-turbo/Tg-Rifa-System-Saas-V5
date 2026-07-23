@@ -60,9 +60,7 @@ export const orderService = {
         payload.ticket_numbers,
         payload.raffle_id,
         order.id,
-        payload.quota_map,
-        payload.custom_amount_map,
-        payload.custom_percentage_map
+        payload.quota_map
       )
     } catch (reservationError) {
       // Se falhar (ex: trigger bloqueou, número já vendido simultaneamente),

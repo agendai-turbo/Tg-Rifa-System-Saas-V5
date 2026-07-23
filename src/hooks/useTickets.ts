@@ -88,18 +88,14 @@ export function useTickets(raffleId: string) {
    * Define (ou redefine) a cota de um número já selecionado.
    * Se o número não estava selecionado, seleciona-o com a cota fornecida.
    */
-  const setNumberQuota = useCallback((number: number, quota: TicketQuota | 'custom', _customAmount?: number) => {
+  const setNumberQuota = useCallback((number: number, quota: TicketQuota) => {
     const ticket = tickets.find((t) => t.number === number)
     if (!ticket || ticket.status !== 'available') return
 
     setSelectedNumbers((prev) =>
       prev.includes(number) ? prev : [...prev, number]
     )
-    if (quota === 'custom') {
-      setQuotaMap((prev) => ({ ...prev, [number]: 100 })) // fallback for regular users
-    } else {
-      setQuotaMap((prev) => ({ ...prev, [number]: quota }))
-    }
+    setQuotaMap((prev) => ({ ...prev, [number]: quota }))
   }, [tickets])
 
   /**

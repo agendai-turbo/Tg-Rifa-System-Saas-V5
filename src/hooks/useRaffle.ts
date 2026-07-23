@@ -7,14 +7,14 @@ export function useRaffles() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const fetch = useCallback(async () => {
+  const fetch = useCallback(async (forceRefresh = false) => {
     setLoading(true)
     setError(null)
     try {
-      const data = await raffleService.getAll()
+      const data = await raffleService.getAll(forceRefresh)
       setRaffles(data)
     } catch (e) {
-      setError((e as Error).message)
+      setError(e instanceof Error ? e.message : 'Erro ao carregar rifas')
     } finally {
       setLoading(false)
     }

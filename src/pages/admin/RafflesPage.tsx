@@ -436,7 +436,23 @@ export function RafflesPage() {
             </DialogTitle>
             <DialogDescription>Preencha os dados para criar uma nova ação.</DialogDescription>
           </DialogHeader>
-          <CreateRaffleForm onCreated={() => { refresh(); setCreateOpen(false) }} />
+          <CreateRaffleForm onCreated={() => { 
+            // CORREÇÃO MOBILE: Timeout mais longo e força refresh com headers especiais
+            setTimeout(async () => {
+              try {
+                await refresh(true) // forceRefresh = true para limpar cache
+                setCreateOpen(false)
+              } catch (error) {
+                console.error('Erro ao atualizar lista após criar rifa:', error)
+                // Mesmo com erro, fecha o modal para evitar travamento
+                setCreateOpen(false)
+                // Força reload da página como último recurso em caso de problemas de cache
+                setTimeout(() => {
+                  window.location.reload()
+                }, 1000)
+              }
+            }, 1500) // Aumentado para 1.5s
+          }} />
         </DialogContent>
       </Dialog>
 

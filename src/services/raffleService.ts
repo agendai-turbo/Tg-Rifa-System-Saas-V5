@@ -7,7 +7,14 @@ const BUCKET = 'raffle-images'
 
 export const raffleService = {
   /** Retorna apenas rifas ativas (status = 'active') */
-  async getAll(): Promise<Raffle[]> {
+  async getAll(forceRefresh = false): Promise<Raffle[]> {
+    // Headers para forçar refresh em caso de problemas de cache mobile
+    const headers: Record<string, string> = {}
+    if (forceRefresh) {
+      headers['Cache-Control'] = 'no-cache'
+      headers['Pragma'] = 'no-cache'
+    }
+
     const { data, error } = await supabase
       .from('raffles')
       .select('*')
@@ -90,17 +97,33 @@ export const raffleService = {
   },
 
   async create(payload: Omit<Raffle, 'id' | 'slug' | 'created_at'>): Promise<Raffle> {
-    // Usa a draw_date da rifa em vez da data atual do sistema para o slug
-    const raffleDate = new Date(payload.draw_date)
+    console.log('🔧 Debug raffleService.create - Payload recebido:', payload)
+    
+    // CORREÇÃO CRÍTICA: Usa a draw_date da rifa em vez da data atual do sistema
+    const raffleDate = new Date(payload.draw_date + 'T00:00:00') // Force local timezone
+    console.log('🔧 Debug raffleService.create - Data da rifa interpretada:', {
+      input: payload.draw_date,
+      interpretedDate: raffleDate.toISOString(),
+      day: raffleDate.getDate(),
+      month: raffleDate.getMonth() + 1,
+      year: raffleDate.getFullYear()
+    })
+    
     const slug = generateRaffleSlug(payload.name, raffleDate)
+    console.log('🔧 Debug raffleService.create - Slug gerado:', slug)
+
+    const finalPayload = { ...payload, slug }
+    console.log('🔧 Debug raffleService.create - Payload final para Supabase:', finalPayload)
 
     const { data, error } = await supabase
       .from('raffles')
-      .insert({ ...payload, slug })
+      .insert(finalPayload)
       .select()
       .single()
 
     if (error) throw error
+    
+    console.log('🔧 Debug raffleService.create - Resposta Supabase:', { data, error })
     return data
   },
 

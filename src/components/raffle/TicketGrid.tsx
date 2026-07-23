@@ -11,7 +11,7 @@ interface TicketGridProps {
   ticketPrice?: number
   onToggle: (number: number) => void
   /** Chamado quando o usuário escolhe uma cota para um número */
-  onSelectQuota?: (number: number, quota: TicketQuota | 'custom', customAmount?: number) => void
+  onSelectQuota?: (number: number, quota: TicketQuota) => void
 }
 
 export function TicketGrid({
@@ -49,8 +49,8 @@ export function TicketGrid({
   )
 
   const handleQuotaSelect = useCallback(
-    (number: number, quota: TicketQuota | 'custom', customAmount?: number) => {
-      onSelectQuota?.(number, quota, customAmount)
+    (number: number, quota: TicketQuota) => {
+      onSelectQuota?.(number, quota)
       setPopupNumber(null)
     },
     [onSelectQuota]
@@ -177,7 +177,7 @@ export function TicketGrid({
                 number={number}
                 ticketPrice={ticketPrice}
                 isHalfAvailable={isHalfAvailable}
-                onSelect={(quota, customAmount) => handleQuotaSelect(number, quota, customAmount)}
+                onSelect={(quota) => handleQuotaSelect(number, quota)}
                 onClose={() => setPopupNumber(null)}
               />
             )}

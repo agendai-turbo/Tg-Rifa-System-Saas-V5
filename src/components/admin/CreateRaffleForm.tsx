@@ -37,17 +37,38 @@ export function CreateRaffleForm({ onCreated }: CreateRaffleFormProps) {
 
     setLoading(true)
     try {
+      console.log('🔍 Debug - Dados do formulário:', {
+        name,
+        prize,
+        prizeValue,
+        ticketPrice,
+        totalNumbers,
+        drawDate, // Data selecionada pelo usuário
+      })
+
       // 1. Cria a rifa sem imagem primeiro (para obter o ID)
-      const raffle = await raffleService.create({
+      const rafflePayload = {
         name,
         prize,
         prize_value:   prizeValue ? parseFloat(prizeValue) : null,
         ticket_price:  parseFloat(ticketPrice),
         total_numbers: total,
-        draw_date:     drawDate,
+        draw_date:     drawDate, // CRITICAL: usar exatamente a data selecionada
         image_url:     null,
         status:        'active' as const,
         closed_at:     null,
+      }
+
+      console.log('📤 Debug - Payload enviado para raffleService.create:', rafflePayload)
+
+      const raffle = await raffleService.create(rafflePayload)
+
+      console.log('📥 Debug - Rifa criada retornada pelo serviço:', {
+        id: raffle.id,
+        name: raffle.name,
+        draw_date: raffle.draw_date,
+        'draw_date tipo': typeof raffle.draw_date,
+        'rifa completa': JSON.stringify(raffle, null, 2)
       })
 
       // 2. Se o operador selecionou uma imagem, faz o upload e atualiza
@@ -56,14 +77,26 @@ export function CreateRaffleForm({ onCreated }: CreateRaffleFormProps) {
         await raffleService.update(raffle.id, { image_url: imageUrl })
       }
 
-      // 3. Gera os tickets
+      // 3. Gera os tickets com timeout maior para mobile
       await ticketService.generateTickets(raffle.id, total)
-      // Reset
-      setName(''); setPrize(''); setPrizeValue(''); setTicketPrice('')
-      setTotalNumbers(''); setDrawDate(''); setImageFile(null)
+      
+      // Reset do formulário
+      setName('')
+      setPrize('')
+      setPrizeValue('')
+      setTicketPrice('')
+      setTotalNumbers('')
+      setDrawDate('')
+      setImageFile(null)
+      
+      // CORREÇÃO MOBILE: Timeout maior para garantir que o banco finalizou todas as operações
+      await new Promise(resolve => setTimeout(resolve, 1000))
+      
       onCreated()
     } catch (e) {
-      setError((e as Error).message)
+      const errorMessage = e instanceof Error ? e.message : 'Erro desconhecido ao criar rifa'
+      console.error('Erro ao criar rifa:', e)
+      setError(errorMessage)
     } finally {
       setLoading(false)
     }

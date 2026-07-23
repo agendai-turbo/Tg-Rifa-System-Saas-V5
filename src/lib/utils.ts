@@ -21,31 +21,45 @@ export function formatPhone(phone: string): string {
 }
 
 export function formatDate(dateStr: string): string {
-  // CORREÇÃO: Parse manual para evitar problemas de timezone
-  // "2026-08-20" deve sempre ser 20/08/2026, independente do timezone
-  const parts = dateStr.split('-')
-  if (parts.length === 3) {
-    const year = parseInt(parts[0])
-    const month = parseInt(parts[1]) - 1 // JavaScript months are 0-indexed
-    const day = parseInt(parts[2])
+  try {
+    // CORREÇÃO MOBILE: Parse manual para evitar problemas de timezone e compatibilidade
+    const parts = dateStr.split('-')
+    if (parts.length === 3) {
+      const year = parseInt(parts[0], 10)
+      const month = parseInt(parts[1], 10) - 1 // JavaScript months are 0-indexed
+      const day = parseInt(parts[2], 10)
+      
+      // Validação básica
+      if (isNaN(year) || isNaN(month) || isNaN(day)) {
+        throw new Error('Data inválida')
+      }
+      
+      // Cria data local (sem timezone) - compatível com todos os browsers
+      const localDate = new Date(year, month, day)
+      
+      // Formatação manual mais compatível
+      const dayStr = String(localDate.getDate()).padStart(2, '0')
+      const monthStr = String(localDate.getMonth() + 1).padStart(2, '0')
+      const yearStr = String(localDate.getFullYear())
+      
+      return `${dayStr}/${monthStr}/${yearStr}`
+    }
     
-    // Cria data local (sem timezone)
-    const localDate = new Date(year, month, day)
+    // Fallback para formatos diferentes - mais robusto
+    const date = new Date(dateStr)
+    if (isNaN(date.getTime())) {
+      return dateStr // Retorna original se não conseguir parsear
+    }
     
-    return new Intl.DateTimeFormat('pt-BR', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      timeZone: 'UTC' // Força UTC para evitar conversões
-    }).format(localDate)
+    const dayStr = String(date.getDate()).padStart(2, '0')
+    const monthStr = String(date.getMonth() + 1).padStart(2, '0')
+    const yearStr = String(date.getFullYear())
+    
+    return `${dayStr}/${monthStr}/${yearStr}`
+  } catch (error) {
+    console.warn('Erro ao formatar data:', error, 'Input:', dateStr)
+    return dateStr // Retorna original em caso de erro
   }
-  
-  // Fallback para formatos diferentes
-  return new Intl.DateTimeFormat('pt-BR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  }).format(new Date(dateStr))
 }
 
 /**
