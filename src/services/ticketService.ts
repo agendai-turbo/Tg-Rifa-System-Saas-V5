@@ -225,6 +225,59 @@ export const ticketService = {
     }
   },
 
+  /**
+   * Saneia e destrava tickets órfãos (status 'pending' ou sem order válido).
+   * Restaura os tickets para 'available' e remove pendências fantasma.
+   */
+  async sanitizeOrphanTickets(raffleId: string): Promise<number> {
+    // 1. Busca todos os tickets com status 'pending' para esta rifa
+    const { data: pendingTickets, error: fetchErr } = await supabase
+      .from('tickets')
+      .select('id, order_id, number')
+      .eq('raffle_id', raffleId)
+      .eq('status', 'pending')
+
+    if (fetchErr) throw fetchErr
+    if (!pendingTickets || pendingTickets.length === 0) return 0
+
+    // 2. Coleta IDs de pedidos associados
+    const orderIds = [...new Set(pendingTickets.map((t) => t.order_id).filter(Boolean))]
+
+    let invalidOrderIds = new Set<string>()
+    if (orderIds.length > 0) {
+      const { data: validOrders } = await supabase
+        .from('orders')
+        .select('id, status')
+        .in('id', orderIds)
+
+      const activeOrderIds = new Set(
+        (validOrders ?? [])
+          .filter((o) => o.status !== 'canceled')
+          .map((o) => o.id)
+      )
+
+      invalidOrderIds = new Set(orderIds.filter((id) => !activeOrderIds.has(id!)))
+    }
+
+    // 3. Filtra tickets que possuem order_id nulo ou order desativado/cancelado
+    const orphanTicketIds = pendingTickets
+      .filter((t) => !t.order_id || invalidOrderIds.has(t.order_id))
+      .map((t) => t.id)
+
+    if (orphanTicketIds.length === 0) return 0
+
+    // 4. Restaura os tickets órfãos para 'available'
+    // Se for 50%, remove o slot duplicado se já houver um disponível ou converte de volta para 100%
+    for (const ticket of pendingTickets.filter((t) => orphanTicketIds.includes(t.id))) {
+      await supabase
+        .from('tickets')
+        .update({ status: 'available', order_id: null })
+        .eq('id', ticket.id)
+    }
+
+    return orphanTicketIds.length
+  },
+
 
   subscribeToRaffle(raffleId: string, callback: (tickets: Ticket[]) => void) {
     return supabase

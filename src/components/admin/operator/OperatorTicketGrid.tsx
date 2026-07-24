@@ -84,22 +84,18 @@ export function OperatorTicketGrid({
         const primarySlot = slots[0]
         const has100Available = slots.some(s => s.quota === 100 && s.status === 'available')
         const has50Available  = slots.some(s => s.quota === 50  && s.status === 'available')
-        const has50Pending    = slots.some(s => s.quota === 50  && s.status === 'pending')
-        const has50Confirmed  = slots.some(s => s.quota === 50  && s.status === 'confirmed')
 
         let effectiveStatus: Ticket['status']
         let isHalfAvailable = false
 
         if (has100Available) {
           effectiveStatus = 'available'
-        } else if (has50Available && (has50Pending || has50Confirmed)) {
-          // Uma metade já vendida, a outra ainda disponível
+        } else if (has50Available) {
+          // Se qualquer slot de 50% estiver available, o número está automaticamente DISPONÍVEL para venda da metade restante!
           effectiveStatus = 'available'
           isHalfAvailable = true
-        } else if (has50Available) {
-          // Apenas slot de 50% available (cobre caso isolado)
-          effectiveStatus = 'available'
         } else {
+          // Todas as cotas vendidas/confirmadas ou pendentes
           effectiveStatus = primarySlot.status
         }
 

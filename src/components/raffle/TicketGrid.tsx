@@ -78,21 +78,16 @@ export function TicketGrid({
 
         const has100Available = slots.some(s => s.quota === 100 && s.status === 'available')
         const has50Available  = slots.some(s => s.quota === 50  && s.status === 'available')
-        const has50Pending    = slots.some(s => s.quota === 50  && s.status === 'pending')
-        const has50Confirmed  = slots.some(s => s.quota === 50  && s.status === 'confirmed')
 
         let effectiveStatus: Ticket['status']
         let isHalfAvailable = false  // meia cota ainda disponível (a outra metade foi vendida)
 
         if (has100Available) {
           effectiveStatus = 'available'
-        } else if (has50Available && (has50Pending || has50Confirmed)) {
-          // Uma metade já vendida, a outra ainda disponível
+        } else if (has50Available) {
+          // Se qualquer slot de 50% estiver disponível, o número fica automaticamente disponível para a compra da metade restante!
           effectiveStatus = 'available'
           isHalfAvailable = true
-        } else if (has50Available && !has50Pending && !has50Confirmed) {
-          // Apenas slot available de 50% (isolado — não deve ocorrer, mas cobre o caso)
-          effectiveStatus = 'available'
         } else {
           effectiveStatus = primarySlot.status
         }

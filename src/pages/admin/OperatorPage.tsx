@@ -13,7 +13,7 @@
  */
 
 import { useState } from 'react'
-import { ChevronDown, ShoppingBag, RefreshCw, Zap, XCircle, Users } from 'lucide-react'
+import { ChevronDown, ShoppingBag, RefreshCw, Zap, XCircle, Users, Wrench } from 'lucide-react'
 import { AdminLayout }             from '@/components/admin/AdminLayout'
 import { OperatorTicketGrid }      from '@/components/admin/operator/OperatorTicketGrid'
 import { OperatorCustomerSelector } from '@/components/admin/operator/OperatorCustomerSelector'
@@ -25,6 +25,7 @@ import { useRaffles }   from '@/hooks/useRaffle'
 import { useTickets }   from '@/hooks/useTickets'
 import { useOperator }  from '@/hooks/useOperator'
 import { useOrders }    from '@/hooks/useOrders'
+import { ticketService } from '@/services/ticketService'
 import { formatCurrency } from '@/lib/utils'
 
 export function OperatorPage() {
@@ -204,6 +205,27 @@ export function OperatorPage() {
         >
           <RefreshCw className={`w-3.5 h-3.5 ${ticketsLoading ? 'animate-spin' : ''}`} />
           <span className="hidden sm:inline">Atualizar</span>
+        </Button>
+
+        <Button
+          variant="outline"
+          size="sm"
+          className="border-amber-500/30 text-amber-400 hover:bg-amber-500/10"
+          onClick={async () => {
+            if (!op.selectedRaffle) return
+            try {
+              const count = await ticketService.sanitizeOrphanTickets(op.selectedRaffle.id)
+              await refreshTickets()
+              alert(count > 0 ? `Sincronização concluída: ${count} bilhete(s) órfão(s) destravado(s) e liberado(s)!` : 'Nenhum bilhete órfão encontrado. Todos os números já estão consistentes!')
+            } catch (err) {
+              alert(`Erro ao destravar bilhetes: ${(err as Error).message}`)
+            }
+          }}
+          disabled={ticketsLoading || !op.selectedRaffle}
+          title="Corrigir e destravar bilhetes pendentes sem cliente/pedido"
+        >
+          <Wrench className="w-3.5 h-3.5" strokeWidth={1.75} />
+          <span>Destravar Pendências</span>
         </Button>
       </div>
 
