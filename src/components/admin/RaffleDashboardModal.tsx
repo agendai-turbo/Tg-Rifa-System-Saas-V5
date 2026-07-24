@@ -558,12 +558,21 @@ export function RaffleDashboardModal({ raffle, open, onClose }: Props) {
 </body>
 </html>`
 
-    const win = window.open('', '_blank', 'width=900,height=700')
-    if (!win) return
+    const win = window.open('', '_blank')
+    if (!win) {
+      alert('Por favor, permita popups no seu navegador mobile para visualizar e imprimir o PDF.')
+      return
+    }
     win.document.write(html)
     win.document.close()
     win.focus()
-    setTimeout(() => win.print(), 600)
+    setTimeout(() => {
+      try {
+        win.print()
+      } catch (err) {
+        console.warn('Mobile print call warning:', err)
+      }
+    }, 500)
   }
 
   // ── Comprovante Individual do Bilhete (Modelo Ticket Rifa) ─────────────────────
@@ -869,19 +878,28 @@ export function RaffleDashboardModal({ raffle, open, onClose }: Props) {
 </body>
 </html>`
 
-    const win = window.open('', '_blank', 'width=800,height=600')
-    if (!win) return
+    const win = window.open('', '_blank')
+    if (!win) {
+      alert('Por favor, permita popups no seu navegador mobile para visualizar e imprimir o comprovante.')
+      return
+    }
     win.document.write(html)
     win.document.close()
     win.focus()
-    setTimeout(() => win.print(), 600)
+    setTimeout(() => {
+      try {
+        win.print()
+      } catch (err) {
+        console.warn('Mobile print call warning:', err)
+      }
+    }, 500)
   }
 
   // ─────────────────────────────────────────────────────────────────────────────
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="max-w-2xl w-full mx-auto max-h-[92dvh] overflow-y-auto">
+      <DialogContent className="max-w-2xl w-[95vw] sm:w-full mx-auto max-h-[92dvh] overflow-y-auto p-4 sm:p-6">
         <DialogHeader>
           <DialogTitle className="text-foreground flex items-center gap-2 text-[16px]">
             <LayoutGrid className="w-4 h-4 text-primary shrink-0" strokeWidth={1.75} />
@@ -921,25 +939,25 @@ export function RaffleDashboardModal({ raffle, open, onClose }: Props) {
               <h3 className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground mb-3">
                 Resumo
               </h3>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-center">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-2.5 sm:p-3 text-center">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 mx-auto mb-1" strokeWidth={1.75} />
-                  <p className="text-[22px] font-bold text-emerald-400">{confirmedCount}</p>
+                  <p className="text-[20px] sm:text-[22px] font-bold text-emerald-400">{confirmedCount}</p>
                   <p className="text-[10px] text-muted-foreground mt-0.5">Confirmados</p>
                 </div>
-                <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-3 text-center">
+                <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-2.5 sm:p-3 text-center">
                   <Clock className="w-4 h-4 text-red-400 mx-auto mb-1" strokeWidth={1.75} />
-                  <p className="text-[22px] font-bold text-red-400">{fiadoCount}</p>
+                  <p className="text-[20px] sm:text-[22px] font-bold text-red-400">{fiadoCount}</p>
                   <p className="text-[10px] text-muted-foreground mt-0.5">Fiado Pendente</p>
                 </div>
-                <div className="rounded-xl border border-yellow-400/20 bg-yellow-400/5 p-3 text-center">
+                <div className="rounded-xl border border-yellow-400/20 bg-yellow-400/5 p-2.5 sm:p-3 text-center">
                   <Clock className="w-4 h-4 text-yellow-400 mx-auto mb-1" strokeWidth={1.75} />
-                  <p className="text-[22px] font-bold text-yellow-400">{quota50Count}</p>
+                  <p className="text-[20px] sm:text-[22px] font-bold text-yellow-400">{quota50Count}</p>
                   <p className="text-[10px] text-muted-foreground mt-0.5">50% Disponível</p>
                 </div>
-                <div className="rounded-xl border border-white/6 bg-white/3 p-3 text-center">
+                <div className="rounded-xl border border-white/6 bg-white/3 p-2.5 sm:p-3 text-center">
                   <CircleDot className="w-4 h-4 text-muted-foreground mx-auto mb-1" strokeWidth={1.75} />
-                  <p className="text-[22px] font-bold text-muted-foreground">{availableCount}</p>
+                  <p className="text-[20px] sm:text-[22px] font-bold text-muted-foreground">{availableCount}</p>
                   <p className="text-[10px] text-muted-foreground mt-0.5">Disponíveis</p>
                 </div>
               </div>
@@ -954,7 +972,7 @@ export function RaffleDashboardModal({ raffle, open, onClose }: Props) {
                   <ListOrdered className="w-3.5 h-3.5" strokeWidth={1.75} />
                   Bilhetes Comprados ({activeOrders.length})
                 </h3>
-                <Button type="button" size="sm" onClick={handleGeneratePDF} className="gap-2 text-[12px] h-8">
+                <Button type="button" size="sm" onClick={handleGeneratePDF} className="gap-2 text-[11px] sm:text-[12px] h-8 shrink-0">
                   <FileDown className="w-3.5 h-3.5" strokeWidth={1.75} />
                   Gerar PDF / Imprimir
                 </Button>
@@ -974,14 +992,14 @@ export function RaffleDashboardModal({ raffle, open, onClose }: Props) {
                     return (
                       <div
                         key={order.id}
-                        className="rounded-xl border border-white/6 bg-card p-4 space-y-3"
+                        className="rounded-xl border border-white/6 bg-card p-3 sm:p-4 space-y-3 min-w-0"
                       >
                         {/* Números em destaque */}
                         <div className="flex flex-wrap gap-1.5">
                           {nums.map((n) => (
                             <span
                               key={n}
-                              className="text-[15px] font-bold text-blue-400 bg-blue-400/10 border border-blue-400/20 rounded-md px-2 py-0.5 leading-tight"
+                              className="text-[14px] sm:text-[15px] font-bold text-blue-400 bg-blue-400/10 border border-blue-400/20 rounded-md px-2 py-0.5 leading-tight"
                             >
                               {n}
                             </span>
@@ -992,12 +1010,12 @@ export function RaffleDashboardModal({ raffle, open, onClose }: Props) {
                         </div>
 
                         {/* Infos do cliente */}
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="space-y-0.5 min-w-0">
-                            <p className="text-[14px] font-semibold text-foreground truncate">
+                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                          <div className="space-y-0.5 min-w-0 flex-1">
+                            <p className="text-[14px] font-semibold text-foreground break-words">
                               {order.customer_name}
                             </p>
-                            <p className="text-[12px] text-muted-foreground">
+                            <p className="text-[12px] text-muted-foreground font-mono">
                               {order.customer_whatsapp}
                             </p>
                             <p className="text-[11px] text-muted-foreground">
@@ -1005,41 +1023,45 @@ export function RaffleDashboardModal({ raffle, open, onClose }: Props) {
                             </p>
                           </div>
 
-                          <div className="flex flex-col items-end gap-2 shrink-0">
-                            {order.payment_pending && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-red-500/15 border border-red-500/30 px-2 py-0.5 text-[10px] font-semibold text-red-400">
-                                Pagamento Pendente
-                              </span>
-                            )}
-                            <Badge
-                              variant={order.status === 'confirmed' ? 'success' : 'warning'}
-                              className="text-[10px]"
-                            >
-                              {order.status === 'confirmed' ? 'Confirmado' : 'Pendente'}
-                            </Badge>
-                            <div className="flex items-center gap-1.5">
+                          <div className="flex flex-col sm:items-end gap-2 shrink-0 pt-1 sm:pt-0 border-t sm:border-t-0 border-white/5">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              {order.payment_pending && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-red-500/15 border border-red-500/30 px-2 py-0.5 text-[10px] font-semibold text-red-400">
+                                  Pag. Pendente
+                                </span>
+                              )}
+                              <Badge
+                                variant={order.status === 'confirmed' ? 'success' : 'warning'}
+                                className="text-[10px]"
+                              >
+                                {order.status === 'confirmed' ? 'Confirmado' : 'Pendente'}
+                              </Badge>
+                            </div>
+
+                            <div className="flex items-center gap-2 flex-wrap">
                               <Button
                                 type="button"
                                 size="sm"
                                 variant="outline"
-                                className="h-7 px-2 text-[11px] border-primary/30 text-primary hover:bg-primary/10"
+                                className="h-8 sm:h-7 px-2.5 sm:px-2 text-[11px] border-primary/30 text-primary hover:bg-primary/10 flex-1 sm:flex-none"
                                 onClick={() => handleGenerateReceiptPDF(order)}
                               >
-                                <FileText className="w-3 h-3 mr-1" strokeWidth={1.75} />
+                                <FileText className="w-3.5 h-3.5 sm:w-3 sm:h-3 mr-1" strokeWidth={1.75} />
                                 Gerar Comprovante
                               </Button>
                               <a
                                 href={whatsappLink(order.customer_whatsapp, order.customer_name)}
                                 target="_blank"
                                 rel="noopener noreferrer"
+                                className="flex-1 sm:flex-none"
                               >
                                 <Button
                                   type="button"
                                   size="sm"
                                   variant="outline"
-                                  className="h-7 px-2 text-[11px] border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10"
+                                  className="w-full h-8 sm:h-7 px-2.5 sm:px-2 text-[11px] border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10"
                                 >
-                                  <MessageCircle className="w-3 h-3 mr-1" strokeWidth={1.75} />
+                                  <MessageCircle className="w-3.5 h-3.5 sm:w-3 sm:h-3 mr-1" strokeWidth={1.75} />
                                   WhatsApp
                                 </Button>
                               </a>
