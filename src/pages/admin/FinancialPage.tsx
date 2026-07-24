@@ -5,10 +5,11 @@
  * Seção 2: Financeiro por Ação — lista todas as rifas (ativas + encerradas)
  *          com os mesmos cálculos do RaffleFinancialModal
  */
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { AdminLayout }          from '@/components/admin/AdminLayout'
 import { useRaffles, useFinishedRaffles } from '@/hooks/useRaffle'
 import { useRaffleFinancial, useDashboardFinancial, usePeriodFinancial } from '@/hooks/useFinancial'
+import { customerService }      from '@/services/customerService'
 import { Button } from '@/components/ui/button'
 import { Input  } from '@/components/ui/input'
 import { Label  } from '@/components/ui/label'
@@ -18,9 +19,9 @@ import {
   DollarSign, TrendingUp, TrendingDown,
   Hash, Trophy, Calendar, RefreshCw,
   BarChart2, ChevronDown, ChevronUp,
-  Lock,
+  Lock, MessageCircle, Clock,
 } from 'lucide-react'
-import type { PeriodFinancialSummary, Raffle, RaffleFinancialSummary } from '@/types'
+import type { PeriodFinancialSummary, Raffle, RaffleFinancialSummary, Customer } from '@/types'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Sub-componentes reutilizáveis
@@ -311,6 +312,37 @@ export function FinancialPage() {
   const { raffles: closedRaffles,   loading: closedLoading }   = useFinishedRaffles(true)
   const [showClosed, setShowClosed] = useState(false)
 
+  // ── Pagamentos Pendentes (Fiados) ──────────────────────────
+  const [defaulters, setDefaulters] = useState<Customer[]>([])
+  const [defaultersLoading, setDefaultersLoading] = useState(false)
+
+  const loadDefaulters = useCallback(async () => {
+    setDefaultersLoading(true)
+    try {
+      const data = await customerService.getDefaulters()
+      setDefaulters(data)
+    } catch (err) {
+      console.error('Erro ao carregar pagamentos pendentes:', err)
+    } finally {
+      setDefaultersLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadDefaulters()
+  }, [loadDefaulters])
+
+  const handleRefreshAll = () => {
+    refresh()
+    loadDefaulters()
+  }
+
+  // Totalizador geral de pendências
+  const totalPendingAmount = defaulters.reduce((acc, c) => {
+    const customerOrders = c.orders ?? []
+    return acc + customerOrders.reduce((sum, o) => sum + (o.total_amount || 0), 0)
+  }, 0)
+
   return (
     <AdminLayout>
       <div className="space-y-8 max-w-3xl">
@@ -323,11 +355,11 @@ export function FinancialPage() {
           </h1>
           <button
             type="button"
-            onClick={refresh}
+            onClick={handleRefreshAll}
             className="p-2 rounded-xl hover:bg-white/5 transition-colors text-muted-foreground"
             title="Atualizar"
           >
-            <RefreshCw className={`w-4 h-4 ${dashLoading ? 'animate-spin' : ''}`} strokeWidth={1.75} />
+            <RefreshCw className={`w-4 h-4 ${dashLoading || defaultersLoading ? 'animate-spin' : ''}`} strokeWidth={1.75} />
           </button>
         </div>
 
@@ -379,6 +411,98 @@ export function FinancialPage() {
           )}
 
           <PeriodPanel summary={currentSummary} loading={currentLoading} error={currentError} />
+        </section>
+
+        <div className="h-px bg-white/6" />
+
+        {/* ════════════════════════════════════════
+            SEÇÃO NOVA — CARD PAGAMENTOS PENDENTES
+        ════════════════════════════════════════ */}
+        <section className="space-y-4">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h2 className="text-[13px] font-semibold uppercase tracking-[0.05em] text-red-400 flex items-center gap-2">
+              <Clock className="w-4 h-4" strokeWidth={1.75} />
+              Pagamentos Pendentes (Fiados em Aberto)
+            </h2>
+            <Badge variant="outline" className="border-red-500/30 text-red-400 text-[11px]">
+              A Receber: {formatCurrency(totalPendingAmount)}
+            </Badge>
+          </div>
+
+          {defaultersLoading && (
+            <div className="flex justify-center py-6">
+              <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+            </div>
+          )}
+
+          {!defaultersLoading && defaulters.length === 0 && (
+            <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-5 text-center">
+              <p className="text-[13px] text-emerald-400 font-medium">Nenhum pagamento pendente! Todas as contas estão em dia.</p>
+            </div>
+          )}
+
+          {!defaultersLoading && defaulters.length > 0 && (
+            <div className="space-y-3">
+              {defaulters.flatMap((customer) => {
+                const orders = customer.orders ?? []
+                return orders.map((order) => {
+                  const numbers = (order.ticket_numbers ?? [])
+                    .map((n) => String(n).padStart(2, '0'))
+                    .join(', ')
+
+                  const formattedDate = new Intl.DateTimeFormat('pt-BR', {
+                    day: '2-digit', month: '2-digit', year: 'numeric',
+                    hour: '2-digit', minute: '2-digit',
+                  }).format(new Date(order.created_at))
+
+                  const raffleName = order.raffle_name || 'Rifa Online'
+                  const ticketStr = numbers ? `bilhete #${numbers}` : 'seu bilhete'
+                  
+                  // Mensagem personalizada solicitada pelo usuário
+                  const msgText = `Olá, estou passando para acertar o ${ticketStr} da ${raffleName} comprado em ${formattedDate}. Valor total: ${formatCurrency(order.total_amount)}`
+                  const whatsappLink = `https://wa.me/55${customer.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(msgText)}`
+
+                  return (
+                    <div
+                      key={order.id}
+                      className="rounded-2xl border border-red-500/20 bg-red-500/5 p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 transition-all hover:border-red-500/35"
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="text-[14px] font-bold text-foreground truncate">{customer.name}</p>
+                          <Badge variant="secondary" className="text-[10px] bg-red-500/15 border-red-500/30 text-red-400">
+                            {raffleName}
+                          </Badge>
+                        </div>
+                        <p className="text-[12px] text-muted-foreground">
+                          Bilhetes: <strong className="text-blue-400 font-mono">#{numbers || '—'}</strong> · Compra: {formattedDate}
+                        </p>
+                        <p className="text-[13px] font-extrabold text-red-400">
+                          Pendente: {formatCurrency(order.total_amount)}
+                        </p>
+                      </div>
+
+                      <a
+                        href={whatsappLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full sm:w-auto shrink-0"
+                      >
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="w-full sm:w-auto gap-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[12px] h-9 px-4 shadow-button"
+                        >
+                          <MessageCircle className="w-4 h-4" strokeWidth={2} />
+                          Cobrar no WhatsApp
+                        </Button>
+                      </a>
+                    </div>
+                  )
+                })
+              })}
+            </div>
+          )}
         </section>
 
         <div className="h-px bg-white/6" />
