@@ -7,7 +7,7 @@
  *  - Lista de pedidos com números em destaque, WhatsApp, data/hora
  *  - Geração de PDF com tabela numerada, logo e timestamp
  */
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -59,11 +59,77 @@ interface BuyerPopoverProps {
 }
 
 function BuyerPopover({ number, order, onClose }: BuyerPopoverProps) {
-  return (
-    <div className="absolute z-50 left-1/2 -translate-x-1/2 top-[calc(100%+6px)] w-[220px] rounded-xl border border-white/10 bg-[#1a1a2e] shadow-xl p-3 space-y-2">
-      {/* seta */}
-      <div className="absolute -top-[6px] left-1/2 -translate-x-1/2 w-3 h-3 rotate-45 bg-[#1a1a2e] border-l border-t border-white/10" />
+  const popoverRef = useRef<HTMLDivElement>(null)
 
+  useEffect(() => {
+    const adjustPosition = () => {
+      const el = popoverRef.current
+      if (!el || !el.parentElement) return
+
+      const parentRect = el.parentElement.getBoundingClientRect()
+      const viewport = { width: window.innerWidth, height: window.innerHeight }
+      const popoverWidth = 220
+      const popoverHeight = 150
+      const margin = 16
+
+      // Ajuste horizontal (x)
+      const centeredLeft = parentRect.left + parentRect.width / 2 - popoverWidth / 2
+      const centeredRight = centeredLeft + popoverWidth
+
+      if (centeredRight > viewport.width - margin) {
+        el.style.left = 'auto'
+        el.style.right = '0'
+        el.style.transform = 'none'
+      } else if (centeredLeft < margin) {
+        el.style.left = '0'
+        el.style.right = 'auto'
+        el.style.transform = 'none'
+      } else {
+        el.style.left = '50%'
+        el.style.right = 'auto'
+        el.style.transform = 'translateX(-50%)'
+      }
+
+      // Ajuste vertical (y)
+      if (parentRect.bottom + popoverHeight + 8 > viewport.height - margin) {
+        el.style.top = 'auto'
+        el.style.bottom = 'calc(100% + 8px)'
+      } else {
+        el.style.top = 'calc(100% + 8px)'
+        el.style.bottom = 'auto'
+      }
+    }
+
+    const timer = setTimeout(adjustPosition, 16)
+    const handleResize = () => setTimeout(adjustPosition, 16)
+    window.addEventListener('resize', handleResize)
+
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('resize', handleResize)
+    }
+  }, [])
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
+        onClose()
+      }
+    }
+    const timer = setTimeout(() => {
+      document.addEventListener('mousedown', handleClickOutside)
+    }, 50)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('mousedown', handleClickOutside)
+    }
+  }, [onClose])
+
+  return (
+    <div
+      ref={popoverRef}
+      className="absolute z-50 w-[220px] rounded-xl border border-white/10 bg-[#1a1a2e] shadow-xl p-3 space-y-2"
+    >
       <div className="flex items-center justify-between">
         <span className="text-[13px] font-bold text-blue-400">#{number}</span>
         <button onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors">

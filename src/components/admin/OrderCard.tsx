@@ -27,6 +27,7 @@ const paymentMethodLabel: Record<string, string> = {
 export function OrderCard({ order, onConfirmClick, onCancel }: OrderCardProps) {
   const [showCancelConfirm, setShowCancelConfirm] = useState(false)
   const [canceling, setCanceling] = useState(false)
+  const [expanded, setExpanded] = useState(false)
 
   const config  = statusConfig[order.status]
   const Icon    = config.icon
@@ -45,89 +46,99 @@ export function OrderCard({ order, onConfirmClick, onCancel }: OrderCardProps) {
 
   return (
     <>
-      <div className="rounded-2xl border border-white/6 bg-card shadow-card p-4 space-y-3 hover:border-white/10 transition-colors">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="font-semibold text-[15px] text-foreground truncate">
-            {order.customer_name}
-          </p>
-          <a
-            href={whatsappLink}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[12px] text-[#3DD16A] flex items-center gap-1 hover:underline mt-0.5"
-          >
-            <MessageCircle className="w-3 h-3 shrink-0" strokeWidth={1.75} />
-            {order.customer_whatsapp}
-          </a>
-        </div>
-
-        {/* Badges: Pagamento Pendente (se fiado) + status */}
-        <div className="flex flex-col items-end gap-1.5 shrink-0">
-          {order.payment_pending && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-red-500/15 border border-red-500/30 px-2 py-0.5 text-[10px] font-semibold text-red-400 whitespace-nowrap">
-              Pagamento Pendente
+      <div className="rounded-xl border border-white/6 bg-card shadow-card overflow-hidden transition-all hover:border-white/12">
+        {/* Header Minimizado de 1 Linha Clicável */}
+        <div
+          onClick={() => setExpanded((v) => !v)}
+          className="flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-white/3 transition-colors gap-3 select-none"
+        >
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <span className="font-bold text-[14px] text-foreground truncate">
+              {order.customer_name}
             </span>
-          )}
-          <Badge variant={config.variant} className="flex items-center gap-1">
-            <Icon className="w-3 h-3" strokeWidth={2} />
-            {config.label}
-          </Badge>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {order.payment_pending && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-red-500/15 border border-red-500/30 px-2 py-0.5 text-[10px] font-semibold text-red-400 whitespace-nowrap">
+                Pag. Pendente
+              </span>
+            )}
+            <Badge variant={config.variant} className="flex items-center gap-1 text-[11px] px-2 py-0.5">
+              <Icon className="w-3 h-3" strokeWidth={2} />
+              {config.label}
+            </Badge>
+          </div>
         </div>
-      </div>
 
-      {/* Divider */}
-      <div className="h-px bg-white/6" />
+        {/* Detalhes Expandidos ao Clicar */}
+        {expanded && (
+          <div className="px-4 pb-4 pt-1 space-y-3 border-t border-white/6 animate-in fade-in duration-150 bg-white/2">
+            <a
+              href={whatsappLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[12px] text-[#3DD16A] inline-flex items-center gap-1 hover:underline"
+            >
+              <MessageCircle className="w-3.5 h-3.5" strokeWidth={1.75} />
+              {order.customer_whatsapp}
+            </a>
 
-      {/* Details */}
-      <div className="space-y-1">
-        <p className="text-[12px] text-muted-foreground break-words">
-          <span className="text-foreground font-medium">Números:</span>{' '}
-          {numbers.length > 0
-            ? numbers.map((n) => String(n).padStart(2, '0')).join(', ')
-            : '—'}
-        </p>
-        <p className="text-[12px] text-muted-foreground">
-          <span className="text-foreground font-medium">Total:</span>{' '}
-          {formatCurrency(order.total_amount)}
-        </p>
-        {order.payment_method && (
-          <p className="text-[12px] text-muted-foreground">
-            <span className="text-foreground font-medium">Pagamento:</span>{' '}
-            {paymentMethodLabel[order.payment_method] ?? order.payment_method}
-          </p>
+            <div className="space-y-1 text-[12px]">
+              <p className="text-muted-foreground break-words">
+                <span className="text-foreground font-medium">Números:</span>{' '}
+                {numbers.length > 0
+                  ? numbers.map((n) => String(n).padStart(2, '0')).join(', ')
+                  : '—'}
+              </p>
+              <p className="text-muted-foreground">
+                <span className="text-foreground font-medium">Total:</span>{' '}
+                {formatCurrency(order.total_amount)}
+              </p>
+              {order.payment_method && (
+                <p className="text-muted-foreground">
+                  <span className="text-foreground font-medium">Pagamento:</span>{' '}
+                  {paymentMethodLabel[order.payment_method] ?? order.payment_method}
+                </p>
+              )}
+              <p className="text-muted-foreground">
+                <span className="text-foreground font-medium">Data:</span>{' '}
+                {formatDate(order.created_at)}
+              </p>
+            </div>
+
+            {/* Ações quando pendente */}
+            {order.status === 'pending' && (
+              <div className="flex gap-2 pt-1">
+                <Button
+                  size="sm"
+                  variant="success"
+                  className="flex-1 text-[12px]"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onConfirmClick(order.id)
+                  }}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 mr-1" strokeWidth={2} />
+                  Confirmar
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  className="flex-1 text-[12px]"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setShowCancelConfirm(true)
+                  }}
+                >
+                  <XCircle className="w-3.5 h-3.5 mr-1" strokeWidth={2} />
+                  Cancelar
+                </Button>
+              </div>
+            )}
+          </div>
         )}
-        <p className="text-[12px] text-muted-foreground">
-          <span className="text-foreground font-medium">Data:</span>{' '}
-          {formatDate(order.created_at)}
-        </p>
       </div>
-
-      {/* Actions */}
-      {order.status === 'pending' && (
-        <div className="flex gap-2 pt-1">
-          <Button
-            size="sm"
-            variant="success"
-            className="flex-1"
-            onClick={() => onConfirmClick(order.id)}
-          >
-            <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={2} />
-            Confirmar
-          </Button>
-          <Button
-            size="sm"
-            variant="destructive"
-            className="flex-1"
-            onClick={() => setShowCancelConfirm(true)}
-          >
-            <XCircle className="w-3.5 h-3.5" strokeWidth={2} />
-            Cancelar
-          </Button>
-        </div>
-      )}
-    </div>
 
     {/* Modal de Confirmação de Cancelamento */}
     {showCancelConfirm && (

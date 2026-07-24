@@ -108,6 +108,8 @@ export function CRMPage() {
     }
   }
 
+  const [showRanking, setShowRanking] = useState(false)
+
   // ── Ranking Top 7 Melhores Clientes ────────────────────────────
   const top7Customers = [...allCustomers]
     .map((customer) => {
@@ -146,6 +148,25 @@ export function CRMPage() {
               className="hidden"
               onChange={handleImportFile}
             />
+
+            {/* Botão de Ranking Expansível */}
+            {top7Customers.length > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowRanking((v) => !v)}
+                className={`gap-1.5 border-[#F5B92F]/40 text-[#F5B92F] hover:bg-[#F5B92F]/10 ${showRanking ? 'bg-[#F5B92F]/15 ring-1 ring-[#F5B92F]/50' : ''}`}
+              >
+                <Trophy className="w-3.5 h-3.5" strokeWidth={2} />
+                <span>Ranking</span>
+                {showRanking ? (
+                  <ChevronUp className="w-3.5 h-3.5 ml-0.5" strokeWidth={2} />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5 ml-0.5" strokeWidth={2} />
+                )}
+              </Button>
+            )}
+
             <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()} disabled={importLoading || loading}>
               <Upload className={`w-3.5 h-3.5 ${importLoading ? 'animate-pulse' : ''}`} strokeWidth={1.75} />
               <span className="hidden sm:inline">Importar</span>
@@ -165,9 +186,9 @@ export function CRMPage() {
           </div>
         </div>
 
-        {/* ── SEÇÃO: RANKING TOP 7 MELHORES CLIENTES ── */}
-        {top7Customers.length > 0 && (
-          <div className="rounded-2xl border border-primary/20 bg-gradient-to-b from-primary/10 via-card to-card p-4 sm:p-5 space-y-4 shadow-card">
+        {/* ── SEÇÃO: RANKING TOP 7 MELHORES CLIENTES (EXPANSÍVEL) ── */}
+        {showRanking && top7Customers.length > 0 && (
+          <div className="rounded-2xl border border-primary/20 bg-gradient-to-b from-primary/10 via-card to-card p-4 sm:p-5 space-y-4 shadow-card animate-in fade-in duration-200">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <h2 className="text-[15px] font-bold text-foreground flex items-center gap-2">
                 <Trophy className="w-4 h-4 text-[#F5B92F]" strokeWidth={2} />

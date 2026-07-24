@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AdminLayout } from '@/components/admin/AdminLayout'
 import { OrderCard } from '@/components/admin/OrderCard'
@@ -6,9 +6,16 @@ import { DrawPanel } from '@/components/admin/DrawPanel'
 import { PaymentMethodModal } from '@/components/admin/PaymentMethodModal'
 import { useOrders } from '@/hooks/useOrders'
 import { useRaffles } from '@/hooks/useRaffle'
+import { useDashboardFinancial, usePeriodFinancial } from '@/hooks/useFinancial'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
-import { RefreshCw, ClipboardList, Trophy, ChevronDown, Zap } from 'lucide-react'
+import { Input }  from '@/components/ui/input'
+import { Label }  from '@/components/ui/label'
+import { Badge }  from '@/components/ui/badge'
+import { formatCurrency } from '@/lib/utils'
+import {
+  RefreshCw, ClipboardList, Trophy, ChevronDown, ChevronUp, Zap,
+  BarChart2, Calendar,
+} from 'lucide-react'
 import type { OrderStatus, PaymentMethod } from '@/types'
 
 const filters: { value: OrderStatus | 'all'; label: string }[] = [
@@ -19,15 +26,18 @@ const filters: { value: OrderStatus | 'all'; label: string }[] = [
 ]
 
 export function DashboardPage() {
+  const { raffles } = useRaffles()
+  const navigate = useNavigate()
+  const [selectedRaffleId, setSelectedRaffleId] = useState<string>('')
+
+  // Passa o id da rifa selecionada para buscar apenas os pedidos daquela ação
+  const activeRaffleId = selectedRaffleId || raffles[0]?.id
+
   const {
     orders, allOrders, loading, error,
     filterStatus, setFilterStatus,
     confirmOrderWithPayment, cancelOrder, refresh,
-  } = useOrders()
-
-  const { raffles } = useRaffles()
-  const navigate = useNavigate()
-  const [selectedRaffleId, setSelectedRaffleId] = useState<string>('')
+  } = useOrders(activeRaffleId)
 
   // Modal de confirmação de pagamento
   const [paymentModalOrderId,   setPaymentModalOrderId]   = useState<string | null>(null)
@@ -57,7 +67,7 @@ export function DashboardPage() {
   const countByStatus = (status: OrderStatus | 'all') =>
     status === 'all' ? allOrders.length : allOrders.filter((o) => o.status === status).length
 
-  const activeRaffle = raffles.find((r) => r.id === selectedRaffleId) ?? raffles[0] ?? null
+  const activeRaffle = raffles.find((r) => r.id === activeRaffleId) ?? raffles[0] ?? null
 
   return (
     <>
@@ -75,7 +85,7 @@ export function DashboardPage() {
               {raffles.length > 1 && (
                 <div className="relative">
                   <select
-                    value={selectedRaffleId || raffles[0]?.id}
+                    value={activeRaffleId ?? ''}
                     onChange={(e) => setSelectedRaffleId(e.target.value)}
                     className="appearance-none text-[13px] border border-white/8 rounded-xl px-3 py-1.5 pr-8 bg-secondary text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
                   >
@@ -91,12 +101,31 @@ export function DashboardPage() {
           </div>
         )}
 
+        {/* ── Card Expansível: Resumo Geral de Todas as Ações ── */}
+        <GlobalSummaryAccordion />
+
         {/* ── Seção de Pedidos ── */}
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <h1 className="text-[22px] md:text-[26px] font-bold tracking-tight flex items-center gap-2 text-foreground">
-            <ClipboardList className="w-5 h-5 md:w-6 md:h-6 text-primary" strokeWidth={1.75} />
-            Pedidos
-          </h1>
+          <div className="flex items-center gap-3 flex-wrap">
+            <h1 className="text-[22px] md:text-[26px] font-bold tracking-tight flex items-center gap-2 text-foreground">
+              <ClipboardList className="w-5 h-5 md:w-6 md:h-6 text-primary" strokeWidth={1.75} />
+              Pedidos
+            </h1>
+            {raffles.length > 0 && (
+              <div className="relative">
+                <select
+                  value={activeRaffleId ?? ''}
+                  onChange={(e) => setSelectedRaffleId(e.target.value)}
+                  className="appearance-none text-[12px] border border-white/8 rounded-xl px-3 py-1.5 pr-8 bg-secondary text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+                >
+                  {raffles.map((r) => (
+                    <option key={r.id} value={r.id}>{r.name}</option>
+                  ))}
+                </select>
+                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
+              </div>
+            )}
+          </div>
           <div className="flex items-center gap-2">
             <Button
               type="button"
@@ -210,6 +239,180 @@ export function DashboardPage() {
       />
     )}
     </>
+  )
+}
+
+// ─── Componente de Card Expansível de Resumo Geral ───────────────────────────
+type PeriodTab = 'today' | 'week' | 'month' | 'custom'
+
+function GlobalSummaryAccordion() {
+  const [open, setOpen] = useState(false)
+  const [activeTab, setActiveTab] = useState<PeriodTab>('today')
+  const [customStart, setCustomStart] = useState('')
+  const [customEnd, setCustomEnd] = useState('')
+  const [customDates, setCustomDates] = useState<[Date, Date] | null>(null)
+
+  const { data: dashData, loading: dashLoading } = useDashboardFinancial()
+  const { data: customData, loading: customLoading } = usePeriodFinancial(customDates?.[0] ?? null, customDates?.[1] ?? null)
+
+  const handleCustomSearch = useCallback(() => {
+    if (!customStart || !customEnd) return
+    const start = new Date(customStart + 'T00:00:00')
+    const end = new Date(customEnd + 'T23:59:59')
+    if (start > end) return
+    setCustomDates([start, end])
+  }, [customStart, customEnd])
+
+  const currentSummary =
+    activeTab === 'today' ? dashData.today :
+    activeTab === 'week' ? dashData.thisWeek :
+    activeTab === 'month' ? dashData.thisMonth :
+    customData
+
+  const currentLoading = activeTab === 'custom' ? customLoading : dashLoading
+
+  return (
+    <div className="rounded-2xl border border-white/8 bg-card shadow-card overflow-hidden">
+      {/* Botão Header Clicável */}
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="w-full flex items-center justify-between px-5 py-4 hover:bg-white/3 transition-colors text-left gap-3 select-none"
+      >
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
+            <BarChart2 className="w-4 h-4" strokeWidth={2} />
+          </div>
+          <div>
+            <p className="text-[14px] font-bold text-foreground">Resumo Geral de Todas as Ações</p>
+            <p className="text-[11px] text-muted-foreground">Classificado por Dia, Semana, Mês ou Período Customizado</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Badge variant="outline" className="text-[10px] border-primary/30 text-primary">
+            Financeiro Geral
+          </Badge>
+          {open ? (
+            <ChevronUp className="w-4 h-4 text-muted-foreground" strokeWidth={2} />
+          ) : (
+            <ChevronDown className="w-4 h-4 text-muted-foreground" strokeWidth={2} />
+          )}
+        </div>
+      </button>
+
+      {/* Conteúdo Expandido */}
+      {open && (
+        <div className="border-t border-white/6 p-5 space-y-4 bg-white/2 animate-in fade-in duration-150">
+          {/* Abas */}
+          <div className="flex gap-1 bg-white/4 rounded-xl p-1">
+            {[
+              { value: 'today', label: 'Hoje' },
+              { value: 'week', label: 'Semana' },
+              { value: 'month', label: 'Mês' },
+              { value: 'custom', label: 'Customizado' },
+            ].map((tab) => (
+              <button
+                key={tab.value}
+                type="button"
+                onClick={() => setActiveTab(tab.value as PeriodTab)}
+                className={[
+                  'flex-1 text-[12px] font-medium py-1.5 rounded-lg transition-all duration-150',
+                  activeTab === tab.value
+                    ? 'gradient-accent text-white shadow-button'
+                    : 'text-muted-foreground hover:text-foreground',
+                ].join(' ')}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Busca Customizada */}
+          {activeTab === 'custom' && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-[11px]">Data início</Label>
+                  <Input
+                    type="date"
+                    value={customStart}
+                    onChange={(e) => setCustomStart(e.target.value)}
+                    className="text-[12px] h-9"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[11px]">Data fim</Label>
+                  <Input
+                    type="date"
+                    value={customEnd}
+                    onChange={(e) => setCustomEnd(e.target.value)}
+                    className="text-[12px] h-9"
+                  />
+                </div>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleCustomSearch}
+                disabled={!customStart || !customEnd || customLoading}
+                className="w-full gap-1.5"
+              >
+                <Calendar className="w-3.5 h-3.5" strokeWidth={1.75} />
+                {customLoading ? 'Consultando…' : 'Consultar Período'}
+              </Button>
+            </div>
+          )}
+
+          {currentLoading ? (
+            <div className="flex justify-center py-6">
+              <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : currentSummary ? (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="rounded-xl border border-white/8 bg-card p-3 space-y-1">
+                  <p className="text-[10px] text-muted-foreground font-semibold uppercase">Total Apurado</p>
+                  <p className="text-[18px] font-bold text-emerald-400">{formatCurrency(currentSummary.gross_revenue)}</p>
+                </div>
+                <div className="rounded-xl border border-white/8 bg-card p-3 space-y-1">
+                  <p className="text-[10px] text-muted-foreground font-semibold uppercase">Bilhetes Vendidos</p>
+                  <p className="text-[18px] font-bold text-foreground">{currentSummary.sold_tickets}</p>
+                </div>
+                <div className="rounded-xl border border-white/8 bg-card p-3 space-y-1">
+                  <p className="text-[10px] text-muted-foreground font-semibold uppercase">Lucro Líquido</p>
+                  <p className={`text-[18px] font-bold ${currentSummary.net_profit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                    {formatCurrency(currentSummary.net_profit)}
+                  </p>
+                </div>
+              </div>
+
+              {/* Detalhamento por Ação */}
+              {currentSummary.by_raffle.length > 0 && (
+                <div className="space-y-1.5 pt-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Por Ação no Período</p>
+                  <div className="space-y-1">
+                    {currentSummary.by_raffle.map((r) => (
+                      <div key={r.raffle_id} className="flex items-center justify-between px-3 py-2 rounded-lg border border-white/5 bg-card text-[12px]">
+                        <span className="font-medium text-foreground truncate">{r.raffle_name}</span>
+                        <div className="flex items-center gap-3 shrink-0">
+                          <span className="text-muted-foreground">{r.sold_count} nºs</span>
+                          <span className={`font-bold ${r.is_profit ? 'text-emerald-400' : 'text-red-400'}`}>
+                            {formatCurrency(r.net_profit)}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="text-center text-[12px] text-muted-foreground py-4">Nenhum registro para o período.</p>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 
