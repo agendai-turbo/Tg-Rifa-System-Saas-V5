@@ -281,4 +281,164 @@ export const customerService = {
       })
       .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', 'pt-BR'))
   },
+
+  // ── Export / Import CSV ──────────────────────────────────────
+
+  /**
+   * Exporta a lista de clientes + histórico completo de compras para CSV.
+   *
+   * Formato: tabular flat (uma linha por pedido).
+   * Clientes sem pedidos geram uma única linha com colunas de pedido em branco.
+   * Encoding: UTF-8 com BOM para compatibilidade com Excel Brasil.
+   * Separador: ponto-e-vírgula (padrão pt-BR).
+   */
+  exportToCSV(customers: import('@/types').Customer[]): void {
+    const BOM = '\uFEFF'
+    const SEP = ';'
+    const HEADERS = [
+      'nome', 'whatsapp', 'notas', 'data_cadastro',
+      'pedido_id', 'rifa', 'bilhetes', 'valor_pedido', 'status_pedido',
+      'pagamento_pendente', 'data_pedido',
+    ].join(SEP)
+
+    const escapeCell = (val: string | number | null | undefined): string => {
+      const str = val == null ? '' : String(val)
+      // Se contém ponto-e-vírgula, vírgula, aspas ou quebra de linha → envolve em aspas
+      if (/[;,"\n\r]/.test(str)) return `"${str.replace(/"/g, '""')}"`
+      return str
+    }
+
+    const formatDateBR = (iso: string): string => {
+      try {
+        return new Intl.DateTimeFormat('pt-BR').format(new Date(iso))
+      } catch { return iso }
+    }
+
+    const rows: string[] = [HEADERS]
+
+    for (const customer of customers) {
+      const orders = customer.orders ?? []
+      if (orders.length === 0) {
+        rows.push([
+          escapeCell(customer.name),
+          escapeCell(customer.whatsapp),
+          escapeCell(customer.notes),
+          escapeCell(formatDateBR(customer.created_at)),
+          '', '', '', '', '', '', '',
+        ].join(SEP))
+      } else {
+        for (const order of orders) {
+          const bilhetes = (order.ticket_numbers ?? [])
+            .sort((a, b) => a - b)
+            .map((n) => String(n).padStart(2, '0'))
+            .join(', ')
+          rows.push([
+            escapeCell(customer.name),
+            escapeCell(customer.whatsapp),
+            escapeCell(customer.notes),
+            escapeCell(formatDateBR(customer.created_at)),
+            escapeCell(order.id),
+            escapeCell(order.raffle_name ?? ''),
+            escapeCell(bilhetes),
+            escapeCell(order.total_amount),
+            escapeCell(order.status),
+            escapeCell(order.payment_pending ? 'sim' : 'não'),
+            escapeCell(formatDateBR(order.created_at)),
+          ].join(SEP))
+        }
+      }
+    }
+
+    const csv = BOM + rows.join('\r\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url  = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    const today = new Date().toISOString().slice(0, 10)
+    link.href     = url
+    link.download = `clientes_${today}.csv`
+    link.click()
+    URL.revokeObjectURL(url)
+  },
+
+  /**
+   * Importa clientes de um arquivo CSV.
+   * Retorna um preview dos registros antes de inserir no banco.
+   * Colunas mínimas esperadas: nome;whatsapp
+   * Colunas opcionais: notas
+   * Duplicatas (whatsapp existente) são ignoradas silenciosamente.
+   */
+  async importFromCSV(file: File): Promise<{
+    toImport: { name: string; whatsapp: string; notes: string }[]
+    skipped:  number
+  }> {
+    const text = await file.text()
+    // Remove BOM se presente
+    const clean = text.replace(/^\uFEFF/, '').trim()
+    const lines = clean.split(/\r?\n/).filter(Boolean)
+
+    if (lines.length < 2) {
+      throw new Error('Arquivo CSV vazio ou sem dados (mínimo: cabeçalho + 1 linha).')
+    }
+
+    // Detecta separador automaticamente (ponto-e-vírgula ou vírgula)
+    const sep = lines[0].includes(';') ? ';' : ','
+    const headers = lines[0].split(sep).map((h) => h.trim().toLowerCase().replace(/^"|"$/g, ''))
+
+    const colNome     = headers.indexOf('nome')
+    const colWhats    = headers.indexOf('whatsapp')
+    const colNotas    = headers.indexOf('notas')
+
+    if (colNome === -1 || colWhats === -1) {
+      throw new Error('Colunas obrigatórias não encontradas. O CSV precisa ter: nome;whatsapp')
+    }
+
+    const parseCell = (cell: string) => cell.trim().replace(/^"|"$/g, '').replace(/""/g, '"')
+
+    const records: { name: string; whatsapp: string; notes: string }[] = []
+    const seen = new Set<string>()
+
+    for (let i = 1; i < lines.length; i++) {
+      const cols = lines[i].split(sep)
+      const name     = parseCell(cols[colNome]     ?? '')
+      const whatsapp = parseCell(cols[colWhats]    ?? '').replace(/\D/g, '')
+      const notes    = colNotas >= 0 ? parseCell(cols[colNotas] ?? '') : ''
+
+      if (!name || !whatsapp || seen.has(whatsapp)) continue
+      seen.add(whatsapp)
+      records.push({ name, whatsapp, notes })
+    }
+
+    // Verifica quais whatsapps já existem no banco
+    const whatsapps = records.map((r) => r.whatsapp)
+    const { data: existing } = await supabase
+      .from('customers')
+      .select('whatsapp')
+      .in('whatsapp', whatsapps)
+
+    const existingSet = new Set((existing ?? []).map((c) => c.whatsapp))
+    const toImport = records.filter((r) => !existingSet.has(r.whatsapp))
+    const skipped  = records.length - toImport.length
+
+    return { toImport, skipped }
+  },
+
+  /**
+   * Confirma a importação: insere em lote os clientes aprovados no preview.
+   */
+  async confirmImport(
+    records: { name: string; whatsapp: string; notes: string }[]
+  ): Promise<number> {
+    if (records.length === 0) return 0
+    const payload = records.map((r) => ({
+      name:     r.name,
+      whatsapp: r.whatsapp,
+      notes:    r.notes || null,
+    }))
+    const { error, data } = await supabase
+      .from('customers')
+      .insert(payload)
+      .select('id')
+    if (error) throw error
+    return data?.length ?? 0
+  },
 }

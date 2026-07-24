@@ -1,5 +1,5 @@
 import { Link, useNavigate, useLocation } from 'react-router-dom'
-import { LayoutDashboard, Ticket, Settings, Users, LogOut, Menu, X, Zap, DollarSign, AlertTriangle } from 'lucide-react'
+import { LayoutDashboard, Ticket, Settings, Users, LogOut, Menu, X, Zap, DollarSign, AlertTriangle, ClipboardList } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { Button }              from '@/components/ui/button'
 import { useAuth }             from '@/hooks/useAuth'
@@ -7,13 +7,14 @@ import { useSettingsContext }  from '@/context/SettingsContext'
 import { cn }                  from '@/lib/utils'
 
 const navItems = [
-  { to: '/admin/dashboard',   label: 'Dashboard',      icon: LayoutDashboard, accent: false },
-  { to: '/admin/raffles',     label: 'Rifas',           icon: Ticket,          accent: false },
-  { to: '/admin/operator',    label: 'Modo Operador',   icon: Zap,             accent: false },
-  { to: '/admin/crm',         label: 'Clientes (CRM)',  icon: Users,           accent: false },
-  { to: '/admin/defaulters',  label: 'Inadimplentes',   icon: AlertTriangle,   accent: true  },
-  { to: '/admin/financial',   label: 'Financeiro',      icon: DollarSign,      accent: false },
-  { to: '/admin/settings',    label: 'Configurações',   icon: Settings,        accent: false },
+  { to: '/admin/dashboard',   label: 'Dashboard',        icon: LayoutDashboard, accent: false },
+  { to: '/admin/raffles',     label: 'Rifas',             icon: Ticket,          accent: false },
+  { to: '/admin/operator',    label: 'Modo Operador',     icon: Zap,             accent: false },
+  { to: '/admin/crm',         label: 'Clientes (CRM)',    icon: Users,           accent: false },
+  { to: '/admin/defaulters',  label: 'Inadimplentes',     icon: AlertTriangle,   accent: true  },
+  { to: '/admin/financial',   label: 'Financeiro',        icon: DollarSign,      accent: false },
+  { to: '/admin/logs',        label: 'Logs de Operação',  icon: ClipboardList,   accent: false },
+  { to: '/admin/settings',    label: 'Configurações',     icon: Settings,        accent: false },
 ]
 
 export function AdminLayout({ children }: { children: React.ReactNode }) {

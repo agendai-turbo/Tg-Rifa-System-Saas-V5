@@ -126,32 +126,48 @@ export function TicketGrid({
               aria-pressed={isSelected}
               aria-expanded={isOpen}
               className={cn(
-                'w-full aspect-square rounded-lg text-[11px] font-bold transition-all duration-150',
+                'w-full aspect-square rounded-lg transition-all duration-150',
                 'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
-                'min-h-[40px] relative',
+                'min-h-[44px] relative flex flex-col items-center justify-center p-0.5 leading-none',
                 // Disponível (não selecionado)
                 isAvailable && !isSelected &&
-                  'bg-white/6 text-foreground border border-white/10 hover:bg-primary/15 hover:border-primary/30 hover:text-primary cursor-pointer',
+                  'bg-white/6 text-foreground border border-white/10 hover:bg-emerald-500/15 hover:border-emerald-500/40 cursor-pointer',
                 // Selecionado 100%
                 isAvailable && isSelected && !is50 &&
                   'gradient-accent text-white scale-105 shadow-button border-transparent cursor-pointer',
                 // Selecionado 50% (amarelo)
                 isAvailable && is50 &&
                   'bg-[#F5B92F]/20 text-[#F5B92F] border border-[#F5B92F]/50 scale-105 shadow-button cursor-pointer',
-                // Pendente
+                // Pendente / Fiado
                 effectiveStatus === 'pending' &&
                   'bg-[#F5B92F]/10 text-[#F5B92F] border border-[#F5B92F]/20 cursor-not-allowed opacity-80',
-                // Confirmado
+                // Confirmado / Vendido
                 effectiveStatus === 'confirmed' &&
-                  'bg-destructive/10 text-destructive border border-destructive/20 cursor-not-allowed opacity-70'
+                  'bg-destructive/15 text-destructive border border-destructive/30 cursor-not-allowed opacity-85'
               )}
             >
-              {String(number).padStart(2, '0')}
+              <span className="text-[12px] sm:text-[13px] font-extrabold leading-none">
+                {String(number).padStart(2, '0')}
+              </span>
+              
+              {/* Texto explicativo de status abaixo do número */}
+              <span
+                className={cn(
+                  'text-[7.5px] xs:text-[8px] font-bold tracking-tight uppercase leading-none mt-0.5 scale-90 sm:scale-100',
+                  isSelected && !is50 && 'text-white/90',
+                  isSelected && is50 && 'text-[#F5B92F]',
+                  !isSelected && isAvailable && 'text-emerald-400 font-extrabold drop-shadow-[0_0_4px_rgba(52,211,153,0.5)]',
+                  !isAvailable && 'text-red-400 font-extrabold'
+                )}
+              >
+                {isAvailable ? 'Disponível' : 'Vendido'}
+              </span>
+
               {/* Badge da cota quando selecionado */}
               {isSelected && (
                 <span
                   className={cn(
-                    'absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full text-[8px] font-bold flex items-center justify-center leading-none',
+                    'absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full text-[8px] font-bold flex items-center justify-center leading-none shadow-md',
                     is50
                       ? 'bg-[#F5B92F] text-black'
                       : 'bg-white text-primary'
@@ -163,7 +179,7 @@ export function TicketGrid({
               {/* Indicador de meia cota disponível (não selecionado) */}
               {!isSelected && isHalfAvailable && (
                 <span
-                  className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#F5B92F] text-black text-[8px] font-bold flex items-center justify-center leading-none"
+                  className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#F5B92F] text-black text-[8px] font-bold flex items-center justify-center leading-none shadow-md"
                   title="50% disponível"
                 >
                   ½

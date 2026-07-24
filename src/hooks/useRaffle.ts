@@ -28,6 +28,35 @@ export function useRaffles() {
 }
 
 /**
+ * Hook para buscar rifas na LIXEIRA (deleted_at not null, últimos 30 dias).
+ * Carregamento lazy — só busca quando `enabled` for true.
+ */
+export function useTrashRaffles(enabled: boolean) {
+  const [raffles, setRaffles] = useState<Raffle[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error,   setError]   = useState<string | null>(null)
+
+  const fetch = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const data = await raffleService.getTrash()
+      setRaffles(data)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (enabled) fetch()
+  }, [enabled, fetch])
+
+  return { raffles, loading, error, refresh: fetch }
+}
+
+/**
  * Hook para buscar rifas encerradas (status = 'closed').
  * Carregamento lazy — só busca quando `enabled` for true.
  * `refresh()` força nova busca mesmo que já tenha buscado antes.

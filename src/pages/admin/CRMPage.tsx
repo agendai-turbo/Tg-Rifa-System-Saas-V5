@@ -1,6 +1,7 @@
 import { AdminLayout }         from '@/components/admin/AdminLayout'
 import { CustomerFormModal }  from '@/components/admin/CustomerFormModal'
 import { useCRM }             from '@/hooks/useCRM'
+import { customerService }    from '@/services/customerService'
 import { Input }              from '@/components/ui/input'
 import { Button }             from '@/components/ui/button'
 import { Badge }              from '@/components/ui/badge'
@@ -9,8 +10,9 @@ import {
   Users, MessageCircle, Search, RefreshCw,
   ChevronDown, ChevronUp, UserPlus, Pencil,
   FileText, Trash2, CheckCircle2,
+  Download, Upload, X, Trophy, Medal,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import type { Customer } from '@/types'
 
 export function CRMPage() {
@@ -26,6 +28,14 @@ export function CRMPage() {
   const [deleteId,         setDeleteId]          = useState<string | null>(null)
   const [deleteLoading,    setDeleteLoading]     = useState(false)
   const [paidLoadingId,    setPaidLoadingId]     = useState<string | null>(null)
+
+  // ── Export / Import ───────────────────────────────────────────
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [importPreview,  setImportPreview]  = useState<{ name: string; whatsapp: string; notes: string }[] | null>(null)
+  const [importSkipped,  setImportSkipped]  = useState(0)
+  const [importLoading,  setImportLoading]  = useState(false)
+  const [importError,    setImportError]    = useState('')
+  const [importSuccess,  setImportSuccess]  = useState('')
 
   const toggle = (id: string) => setExpanded((prev) => (prev === id ? null : id))
 
@@ -60,6 +70,60 @@ export function CRMPage() {
     }
   }
 
+  // ── Export ────────────────────────────────────────────────────
+  const handleExport = () => {
+    customerService.exportToCSV(customers)
+  }
+
+  // ── Import ────────────────────────────────────────────────────
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setImportError(''); setImportSuccess(''); setImportLoading(true)
+    try {
+      const { toImport, skipped } = await customerService.importFromCSV(file)
+      setImportPreview(toImport)
+      setImportSkipped(skipped)
+    } catch (err) {
+      setImportError((err as Error).message)
+    } finally {
+      setImportLoading(false)
+      // Reseta o input para permitir re-importar o mesmo arquivo
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    }
+  }
+
+  const handleConfirmImport = async () => {
+    if (!importPreview || importPreview.length === 0) return
+    setImportLoading(true)
+    try {
+      const count = await customerService.confirmImport(importPreview)
+      setImportSuccess(`${count} cliente${count !== 1 ? 's' : ''} importado${count !== 1 ? 's' : ''} com sucesso!`)
+      setImportPreview(null)
+      await refresh()
+    } catch (err) {
+      setImportError((err as Error).message)
+    } finally {
+      setImportLoading(false)
+    }
+  }
+
+  // ── Ranking Top 7 Melhores Clientes ────────────────────────────
+  const top7Customers = [...allCustomers]
+    .map((customer) => {
+      const confirmedOrders = (customer.orders ?? []).filter((o) => o.status === 'confirmed')
+      const totalSpent = confirmedOrders.reduce((sum, o) => sum + (o.total_amount || 0), 0)
+      const totalTickets = confirmedOrders.reduce((sum, o) => sum + (o.ticket_numbers?.length || 0), 0)
+      return {
+        ...customer,
+        totalSpent,
+        totalTickets,
+      }
+    })
+    .filter((c) => c.totalSpent > 0 || c.totalTickets > 0)
+    .sort((a, b) => b.totalSpent - a.totalSpent)
+    .slice(0, 7)
+
   return (
     <AdminLayout>
       <div className="space-y-5">
@@ -73,7 +137,23 @@ export function CRMPage() {
               {allCustomers.length} cadastrados
             </Badge>
           </h1>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            {/* Input oculto para seleção de arquivo */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              className="hidden"
+              onChange={handleImportFile}
+            />
+            <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()} disabled={importLoading || loading}>
+              <Upload className={`w-3.5 h-3.5 ${importLoading ? 'animate-pulse' : ''}`} strokeWidth={1.75} />
+              <span className="hidden sm:inline">Importar</span>
+            </Button>
+            <Button variant="outline" size="sm" onClick={handleExport} disabled={loading || allCustomers.length === 0}>
+              <Download className="w-3.5 h-3.5" strokeWidth={1.75} />
+              <span className="hidden sm:inline">Exportar</span>
+            </Button>
             <Button variant="outline" size="sm" onClick={refresh} disabled={loading}>
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span className="hidden sm:inline">Atualizar</span>
@@ -84,6 +164,73 @@ export function CRMPage() {
             </Button>
           </div>
         </div>
+
+        {/* ── SEÇÃO: RANKING TOP 7 MELHORES CLIENTES ── */}
+        {top7Customers.length > 0 && (
+          <div className="rounded-2xl border border-primary/20 bg-gradient-to-b from-primary/10 via-card to-card p-4 sm:p-5 space-y-4 shadow-card">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <h2 className="text-[15px] font-bold text-foreground flex items-center gap-2">
+                <Trophy className="w-4 h-4 text-[#F5B92F]" strokeWidth={2} />
+                Top 7 Melhores Clientes
+                <span className="text-[11px] font-normal text-muted-foreground">(Atrelados ao ID WhatsApp CRM)</span>
+              </h2>
+              <Badge variant="outline" className="border-[#F5B92F]/40 text-[#F5B92F] text-[10px]">
+                Ranking em Tempo Real
+              </Badge>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5">
+              {top7Customers.map((customer, idx) => {
+                const rank = idx + 1
+                const isGold   = rank === 1
+                const isSilver = rank === 2
+                const isBronze = rank === 3
+
+                const cardBg = isGold
+                  ? 'bg-[#F5B92F]/15 border-[#F5B92F]/40 text-[#F5B92F]'
+                  : isSilver
+                  ? 'bg-slate-400/15 border-slate-400/40 text-slate-300'
+                  : isBronze
+                  ? 'bg-amber-700/15 border-amber-600/40 text-amber-500'
+                  : 'bg-white/4 border-white/8 text-muted-foreground'
+
+                const badgeText = isGold ? '🥇 1º Lugar' : isSilver ? '🥈 2º Lugar' : isBronze ? '🥉 3º Lugar' : `${rank}º`
+
+                return (
+                  <div
+                    key={customer.id}
+                    className={`rounded-xl border p-3 flex flex-col justify-between space-y-2 transition-all hover:scale-[1.02] ${cardBg}`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[10px] font-bold uppercase tracking-wider">
+                        {badgeText}
+                      </span>
+                      <Medal className="w-3.5 h-3.5 opacity-80" strokeWidth={1.75} />
+                    </div>
+
+                    <div className="space-y-0.5">
+                      <p className="text-[13px] font-bold text-foreground truncate" title={customer.name}>
+                        {customer.name}
+                      </p>
+                      <p className="text-[10px] text-muted-foreground font-mono truncate" title={`ID CRM: ${customer.whatsapp}`}>
+                        {customer.whatsapp}
+                      </p>
+                    </div>
+
+                    <div className="pt-1 border-t border-white/6 flex flex-col gap-0.5">
+                      <span className="text-[12px] font-extrabold text-foreground">
+                        {formatCurrency(customer.totalSpent)}
+                      </span>
+                      <span className="text-[9px] text-muted-foreground">
+                        {customer.totalTickets} bilhetes
+                      </span>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
 
         {/* ── Busca ── */}
         <div className="relative w-full max-w-sm">
@@ -370,6 +517,103 @@ export function CRMPage() {
                 {deleteLoading ? 'Removendo…' : 'Remover'}
               </Button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ══ Modal de Preview de Importação ══ */}
+      {importPreview !== null && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setImportPreview(null)} />
+          <div className="relative w-full max-w-md rounded-2xl border border-white/8 bg-card shadow-card-hover p-6 space-y-4 animate-in slide-in-from-bottom-4 duration-300 max-h-[80dvh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h3 className="font-semibold text-[16px] text-foreground flex items-center gap-2">
+                <Upload className="w-4 h-4 text-primary" strokeWidth={1.75} />
+                Preview de Importação
+              </h3>
+              <button type="button" onClick={() => setImportPreview(null)}
+                className="text-muted-foreground hover:text-foreground transition-colors">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex gap-3 flex-wrap">
+              <div className="flex-1 rounded-xl bg-emerald-500/10 border border-emerald-500/20 px-4 py-3 text-center">
+                <p className="text-[22px] font-bold text-emerald-400">{importPreview.length}</p>
+                <p className="text-[11px] text-muted-foreground">novo{importPreview.length !== 1 ? 's' : ''} a importar</p>
+              </div>
+              {importSkipped > 0 && (
+                <div className="flex-1 rounded-xl bg-yellow-500/10 border border-yellow-500/20 px-4 py-3 text-center">
+                  <p className="text-[22px] font-bold text-yellow-400">{importSkipped}</p>
+                  <p className="text-[11px] text-muted-foreground">já cadastrado{importSkipped !== 1 ? 's' : ''} (ignorado{importSkipped !== 1 ? 's' : ''})</p>
+                </div>
+              )}
+            </div>
+
+            {importPreview.length > 0 ? (
+              <div className="space-y-1 max-h-48 overflow-y-auto">
+                {importPreview.slice(0, 10).map((rec, i) => (
+                  <div key={i} className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/3 border border-white/6 text-[12px]">
+                    <span className="font-medium text-foreground truncate">{rec.name}</span>
+                    <span className="text-muted-foreground shrink-0">{rec.whatsapp}</span>
+                  </div>
+                ))}
+                {importPreview.length > 10 && (
+                  <p className="text-center text-[11px] text-muted-foreground py-1">
+                    + {importPreview.length - 10} outros…
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="text-center py-4">
+                <p className="text-[13px] text-muted-foreground">
+                  Nenhum cliente novo para importar.
+                  {importSkipped > 0 && ' Todos já estão cadastrados.'}
+                </p>
+              </div>
+            )}
+
+            {importError && (
+              <div className="rounded-xl bg-destructive/10 border border-destructive/20 px-3 py-2.5">
+                <p className="text-[12px] text-destructive">{importError}</p>
+              </div>
+            )}
+
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" className="flex-1"
+                onClick={() => setImportPreview(null)} disabled={importLoading}>
+                Cancelar
+              </Button>
+              <Button type="button" className="flex-1" onClick={handleConfirmImport}
+                disabled={importLoading || importPreview.length === 0}>
+                {importLoading ? 'Importando…' : `Importar ${importPreview.length} cliente${importPreview.length !== 1 ? 's' : ''}`}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ══ Toast de Importação Erro ══ */}
+      {importError && !importPreview && (
+        <div className="fixed bottom-6 right-6 z-50 rounded-xl bg-destructive border border-destructive/50 shadow-lg px-4 py-3 max-w-xs animate-in slide-in-from-bottom-4 duration-300">
+          <div className="flex items-center gap-2">
+            <p className="text-[13px] text-white">{importError}</p>
+            <button type="button" onClick={() => setImportError('')} className="text-white/70 hover:text-white ml-2">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ══ Toast de Importação Sucesso ══ */}
+      {importSuccess && (
+        <div className="fixed bottom-6 right-6 z-50 rounded-xl bg-emerald-600 border border-emerald-500/50 shadow-lg px-4 py-3 max-w-xs animate-in slide-in-from-bottom-4 duration-300">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-white shrink-0" strokeWidth={1.75} />
+            <p className="text-[13px] text-white">{importSuccess}</p>
+            <button type="button" onClick={() => setImportSuccess('')} className="text-white/70 hover:text-white ml-2">
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
       )}

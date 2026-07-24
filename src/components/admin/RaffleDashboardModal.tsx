@@ -24,6 +24,7 @@ import { formatCurrency, formatDate } from '@/lib/utils'
 import {
   MessageCircle,
   FileDown,
+  FileText,
   CheckCircle2,
   Clock,
   CircleDot,
@@ -360,8 +361,8 @@ export function RaffleDashboardModal({ raffle, open, onClose }: Props) {
           ${idx === 0
             ? `<td rowspan="${nums.length}" style="padding:6px 10px;border:1px solid #e5e7eb;vertical-align:middle;">${order.customer_name}</td>
                <td rowspan="${nums.length}" style="padding:6px 10px;border:1px solid #e5e7eb;vertical-align:middle;text-align:center;">
-                 <span style="font-weight:600;color:${order.status === 'confirmed' ? '#059669' : '#d97706'};">
-                   ${order.status === 'confirmed' ? 'PAGO' : 'Pendente'}
+                 <span style="font-weight:600;color:${order.payment_pending ? '#dc2626' : (order.status === 'confirmed' ? '#059669' : '#d97706')};">
+                   ${order.payment_pending ? 'PENDENTE PAGAMENTO' : (order.status === 'confirmed' ? 'PAGO' : 'Pendente')}
                  </span>
                </td>
                <td rowspan="${nums.length}" style="padding:6px 10px;border:1px solid #e5e7eb;vertical-align:middle;text-align:right;">${formatCurrency(unitValue)}</td>
@@ -499,6 +500,317 @@ export function RaffleDashboardModal({ raffle, open, onClose }: Props) {
     setTimeout(() => win.print(), 600)
   }
 
+  // ── Comprovante Individual do Bilhete (Modelo Ticket Rifa) ─────────────────────
+  const handleGenerateReceiptPDF = (order: Order) => {
+    const nums = (order.tickets ?? []).map((t) => t.number).sort((a, b) => a - b)
+    const formattedNumbers = nums.length > 0
+      ? nums.map((n) => String(n).padStart(2, '0')).join(', ')
+      : '00'
+
+    const orderAmount = order.tickets?.reduce((sum, ticket) => {
+      if (ticket.custom_amount) return sum + Number(ticket.custom_amount)
+      const quota = ticket.quota ?? 100
+      return sum + (raffle.ticket_price * (quota / 100))
+    }, 0) ?? order.total_amount ?? 0
+
+    const isPaid = !order.payment_pending && order.status === 'confirmed'
+
+    // Cores principais conforme solicitação extra: Verde (Pago) ou Vermelho (Pendente)
+    const mainColor   = isPaid ? '#059669' : '#dc2626'
+    const lightBg     = isPaid ? '#f0fdf4' : '#fef2f2'
+    const borderColor = isPaid ? '#a7f3d0' : '#fecaca'
+    const badgeText   = isPaid ? 'PAGO / CONFIRMADO' : 'PENDENTE PAGAMENTO'
+
+    const now = new Intl.DateTimeFormat('pt-BR', {
+      day: '2-digit', month: '2-digit', year: 'numeric',
+      hour: '2-digit', minute: '2-digit',
+    }).format(new Date())
+
+    const logoHtml = settings.logo_url
+      ? `<img src="${settings.logo_url}" alt="Logo" style="max-height:48px;max-width:140px;object-fit:contain;" />`
+      : `<span style="font-size:18px;font-weight:800;color:${mainColor};letter-spacing:-0.02em;">${settings.company_name || 'RIFA ONLINE'}</span>`
+
+    const drawDateText = raffle.draw_type === 'sold_out'
+      ? 'AO VENDER TODOS OS BILHETES'
+      : formatDate(raffle.draw_date)
+
+    const html = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Bilhete – ${order.customer_name} – #${formattedNumbers}</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Courier New', Courier, 'Segoe UI', monospace, sans-serif; color: #111827; background: #e5e7eb; padding: 30px; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+    
+    /* Container do Ticket Horizontal inspirado na imagem */
+    .ticket-wrapper {
+      width: 100%;
+      max-width: 720px;
+      background: #ffffff;
+      border: 2px solid ${mainColor};
+      border-radius: 12px;
+      box-shadow: 0 10px 25px -5px rgba(0,0,0,0.12);
+      overflow: hidden;
+      position: relative;
+    }
+    
+    /* Decoração de ondas/cantos nas extremidades conforme imagem */
+    .corner-decor-top {
+      position: absolute;
+      top: -20px;
+      right: -20px;
+      width: 100px;
+      height: 100px;
+      background: ${lightBg};
+      border-radius: 50%;
+      z-index: 1;
+      pointer-events: none;
+    }
+    .corner-decor-bottom {
+      position: absolute;
+      bottom: -20px;
+      left: -20px;
+      width: 100px;
+      height: 100px;
+      background: ${lightBg};
+      border-radius: 50%;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    /* ── SEÇÃO SUPERIOR: CORPO DO BILHETE ── */
+    .ticket-main {
+      padding: 24px 30px;
+      position: relative;
+      z-index: 2;
+      background: #ffffff;
+    }
+    
+    .main-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .main-title-box {
+      text-align: center;
+      flex: 1;
+    }
+
+    .main-title {
+      font-size: 24px;
+      font-weight: 900;
+      letter-spacing: 0.12em;
+      color: #111827;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .main-sub {
+      font-size: 13px;
+      font-weight: 700;
+      color: #4b5563;
+      letter-spacing: 0.05em;
+    }
+
+    .raffle-details {
+      text-align: center;
+      margin-top: 10px;
+      padding: 10px;
+      background: ${lightBg};
+      border-radius: 8px;
+      border: 1px solid ${borderColor};
+    }
+
+    .raffle-name {
+      font-size: 15px;
+      font-weight: 800;
+      color: #111827;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .raffle-prize {
+      font-size: 13px;
+      font-weight: 700;
+      color: ${mainColor};
+      margin-top: 2px;
+      text-transform: uppercase;
+    }
+
+    /* ── LINHA TRACEJADA (PICOTADO DA RIFA) ── */
+    .stub-line {
+      width: 100%;
+      height: 0;
+      border-top: 2px dashed ${mainColor};
+      position: relative;
+      z-index: 3;
+      margin: 0;
+    }
+
+    /* ── SEÇÃO INFERIOR: CANHOTO / DADOS DO CLIENTE ── */
+    .ticket-stub {
+      padding: 20px 30px;
+      position: relative;
+      z-index: 2;
+      background: #fafafa;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .stub-left {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      flex: 1;
+    }
+
+    .stub-fields {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+    }
+
+    .field-row {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .field-label {
+      color: #4b5563;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      min-width: 90px;
+    }
+
+    .field-value-line {
+      flex: 1;
+      border-bottom: 1px solid #9ca3af;
+      padding-bottom: 2px;
+      color: #111827;
+      font-weight: 800;
+    }
+
+    .stub-right {
+      text-align: right;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      min-width: 160px;
+    }
+
+    .stub-title {
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      color: #111827;
+      text-transform: uppercase;
+    }
+
+    .status-badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 800;
+      color: #ffffff;
+      background: ${mainColor};
+      letter-spacing: 0.05em;
+    }
+
+    .footer-note {
+      font-size: 9px;
+      color: #9ca3af;
+      text-align: center;
+      padding: 6px 0;
+      background: #f3f4f6;
+      border-top: 1px solid #e5e7eb;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="ticket-wrapper">
+    <div class="corner-decor-top"></div>
+    <div class="corner-decor-bottom"></div>
+
+    <!-- PARTE SUPERIOR: BILHETE PRINCIPAL -->
+    <div class="ticket-main">
+      <div class="main-header">
+        <div>${logoHtml}</div>
+        <div class="main-title-box">
+          <div class="main-title">BILHETE DA RIFA</div>
+          <div class="main-sub">
+            Nº <span style="font-size:16px;font-weight:900;color:${mainColor};">${formattedNumbers}</span>
+            &nbsp;&nbsp;|&nbsp;&nbsp;
+            VALOR: R$ ${formatCurrency(orderAmount)}
+          </div>
+        </div>
+      </div>
+
+      <div class="raffle-details">
+        <div class="raffle-name">${raffle.name} — DATA: ${drawDateText}</div>
+        <div class="raffle-prize">PRÊMIO PRINCIPAL: ${raffle.prize}</div>
+      </div>
+    </div>
+
+    <!-- LINHA TRACEJADA / PICOTADO DA RIFA -->
+    <div class="stub-line"></div>
+
+    <!-- PARTE INFERIOR: CANHOTO DO CLIENTE -->
+    <div class="ticket-stub">
+      <div class="stub-left">
+        <div>${logoHtml}</div>
+        <div class="stub-fields">
+          <div class="field-row">
+            <span class="field-label">NOME:</span>
+            <span class="field-value-line">${order.customer_name}</span>
+          </div>
+          <div class="field-row">
+            <span class="field-label">TELEFONE:</span>
+            <span class="field-value-line">${order.customer_whatsapp}</span>
+          </div>
+          <div class="field-row">
+            <span class="field-label">DATA COMPRA:</span>
+            <span class="field-value-line">${formatDateTime(order.created_at)}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="stub-right">
+        <div class="stub-title">BILHETE DA RIFA</div>
+        <div style="font-size:12px;font-weight:800;color:#374151;">
+          Nº <span style="font-size:14px;color:${mainColor};">${formattedNumbers}</span>
+        </div>
+        <span class="status-badge">${badgeText}</span>
+      </div>
+    </div>
+
+    <div class="footer-note">
+      Comprovante Oficial RifaV2 • Gerado em ${now}
+    </div>
+  </div>
+
+</body>
+</html>`
+
+    const win = window.open('', '_blank', 'width=800,height=600')
+    if (!win) return
+    win.document.write(html)
+    win.document.close()
+    win.focus()
+    setTimeout(() => win.print(), 600)
+  }
+
   // ─────────────────────────────────────────────────────────────────────────────
 
   return (
@@ -571,10 +883,16 @@ export function RaffleDashboardModal({ raffle, open, onClose }: Props) {
 
             {/* ── 3. Lista de pedidos ── */}
             <section className="space-y-3">
-              <h3 className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground flex items-center gap-1.5">
-                <ListOrdered className="w-3.5 h-3.5" strokeWidth={1.75} />
-                Bilhetes Comprados ({activeOrders.length})
-              </h3>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h3 className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground flex items-center gap-1.5">
+                  <ListOrdered className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  Bilhetes Comprados ({activeOrders.length})
+                </h3>
+                <Button type="button" size="sm" onClick={handleGeneratePDF} className="gap-2 text-[12px] h-8">
+                  <FileDown className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  Gerar PDF / Imprimir
+                </Button>
+              </div>
 
               {activeOrders.length === 0 ? (
                 <p className="text-[13px] text-muted-foreground text-center py-6">
@@ -633,21 +951,33 @@ export function RaffleDashboardModal({ raffle, open, onClose }: Props) {
                             >
                               {order.status === 'confirmed' ? 'Confirmado' : 'Pendente'}
                             </Badge>
-                            <a
-                              href={whatsappLink(order.customer_whatsapp, order.customer_name)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
+                            <div className="flex items-center gap-1.5">
                               <Button
                                 type="button"
                                 size="sm"
                                 variant="outline"
-                                className="h-7 px-2 text-[11px] border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10"
+                                className="h-7 px-2 text-[11px] border-primary/30 text-primary hover:bg-primary/10"
+                                onClick={() => handleGenerateReceiptPDF(order)}
                               >
-                                <MessageCircle className="w-3 h-3 mr-1" strokeWidth={1.75} />
-                                WhatsApp
+                                <FileText className="w-3 h-3 mr-1" strokeWidth={1.75} />
+                                Gerar Comprovante
                               </Button>
-                            </a>
+                              <a
+                                href={whatsappLink(order.customer_whatsapp, order.customer_name)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              >
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 px-2 text-[11px] border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10"
+                                >
+                                  <MessageCircle className="w-3 h-3 mr-1" strokeWidth={1.75} />
+                                  WhatsApp
+                                </Button>
+                              </a>
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -657,15 +987,6 @@ export function RaffleDashboardModal({ raffle, open, onClose }: Props) {
               )}
             </section>
 
-            <div className="h-px bg-white/6" />
-
-            {/* ── 4. PDF ── */}
-            <div className="flex justify-end">
-              <Button type="button" onClick={handleGeneratePDF} className="gap-2">
-                <FileDown className="w-4 h-4" strokeWidth={1.75} />
-                Gerar PDF / Imprimir
-              </Button>
-            </div>
 
           </div>
         )}

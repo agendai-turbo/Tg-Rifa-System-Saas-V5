@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase'
 import type { Raffle } from '@/types'
-import { generateRaffleSlug } from '@/lib/utils'
+import { generateRaffleSlug, formatCurrency } from '@/lib/utils'
+import { logService } from '@/services/logService'
 
 // Bucket público criado via migration 003
 const BUCKET = 'raffle-images'
@@ -19,10 +20,26 @@ export const raffleService = {
       .from('raffles')
       .select('*')
       .eq('status', 'active')
+      .is('deleted_at', null)          // Exclui rifas na lixeira
       .order('created_at', { ascending: false })
     
     if (error) throw error
     return data ?? []
+  },
+
+  /** Busca a rifa ativa mais recente por data de criação */
+  async getLatestActive(): Promise<Raffle | null> {
+    const { data, error } = await supabase
+      .from('raffles')
+      .select('*')
+      .eq('status', 'active')
+      .is('deleted_at', null)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+
+    if (error) throw error
+    return data
   },
 
   /**
@@ -34,16 +51,93 @@ export const raffleService = {
       .from('raffles')
       .select('*')
       .eq('status', 'closed')
+      .is('deleted_at', null)          // Exclui rifas na lixeira
       .order('closed_at', { ascending: false })
     if (error) throw error
     return data ?? []
   },
 
   /**
+   * Busca rifas na lixeira (deleted_at não nulo, dentro dos últimos 30 dias).
+   */
+  async getTrash(): Promise<Raffle[]> {
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
+    const { data, error } = await supabase
+      .from('raffles')
+      .select('*')
+      .not('deleted_at', 'is', null)
+      .gte('deleted_at', thirtyDaysAgo)
+      .order('deleted_at', { ascending: false })
+    if (error) throw error
+    return data ?? []
+  },
+
+  /**
+   * Move a rifa para a lixeira (soft-delete).
+   * Grava log da operação.
+   */
+  async softDelete(id: string, raffleName: string): Promise<Raffle> {
+    const { data, error } = await supabase
+      .from('raffles')
+      .update({ deleted_at: new Date().toISOString() })
+      .eq('id', id)
+      .select()
+      .single()
+    if (error) throw error
+    await logService.add({
+      raffle_id:   id,
+      raffle_name: raffleName,
+      action_type: 'deleted',
+      description: `Rifa "${raffleName}" movida para a lixeira`,
+    })
+    return data
+  },
+
+  /**
+   * Restaura a rifa da lixeira.
+   * Grava log da operação.
+   */
+  async restoreFromTrash(id: string, raffleName: string): Promise<Raffle> {
+    const { data, error } = await supabase
+      .from('raffles')
+      .update({ deleted_at: null })
+      .eq('id', id)
+      .select()
+      .single()
+    if (error) throw error
+    await logService.add({
+      raffle_id:   id,
+      raffle_name: raffleName,
+      action_type: 'restored',
+      description: `Rifa "${raffleName}" restaurada da lixeira`,
+    })
+    return data
+  },
+
+  /**
+   * Exclusão permanente (hard delete) — somente após confirmação extra.
+   * Grava log antes de deletar (raffle_id ficará null no log após delete).
+   */
+  async hardDelete(id: string, raffleName: string): Promise<void> {
+    // Loga antes de deletar para preservar o histórico
+    await logService.add({
+      raffle_id:   id,
+      raffle_name: raffleName,
+      action_type: 'purged',
+      description: `Rifa "${raffleName}" excluída permanentemente`,
+    })
+    const { error } = await supabase
+      .from('raffles')
+      .delete()
+      .eq('id', id)
+    if (error) throw error
+  },
+
+  /**
    * Encerra uma rifa manualmente.
    * Grava status='closed' e closed_at = agora.
    */
-  async close(id: string): Promise<Raffle> {
+  async close(id: string, raffleName: string): Promise<Raffle> {
     const { data, error } = await supabase
       .from('raffles')
       .update({ status: 'closed', closed_at: new Date().toISOString() })
@@ -51,13 +145,19 @@ export const raffleService = {
       .select()
       .single()
     if (error) throw error
+    await logService.add({
+      raffle_id:   id,
+      raffle_name: raffleName,
+      action_type: 'closed',
+      description: `Rifa "${raffleName}" encerrada manualmente`,
+    })
     return data
   },
 
   /**
    * Restaura uma rifa encerrada de volta para ativa.
    */
-  async reopen(id: string): Promise<Raffle> {
+  async reopen(id: string, raffleName: string): Promise<Raffle> {
     const { data, error } = await supabase
       .from('raffles')
       .update({ status: 'active', closed_at: null })
@@ -65,6 +165,12 @@ export const raffleService = {
       .select()
       .single()
     if (error) throw error
+    await logService.add({
+      raffle_id:   id,
+      raffle_name: raffleName,
+      action_type: 'reopened',
+      description: `Rifa "${raffleName}" restaurada para ativa`,
+    })
     return data
   },
 
@@ -124,6 +230,15 @@ export const raffleService = {
     if (error) throw error
     
     console.log('🔧 Debug raffleService.create - Resposta Supabase:', { data, error })
+
+    // Grava log de criação
+    await logService.add({
+      raffle_id:   data.id,
+      raffle_name: data.name,
+      action_type: 'created',
+      description: `Rifa "${data.name}" criada com ${data.total_numbers} números a ${formatCurrency(data.ticket_price)}`,
+    })
+
     return data
   },
 
@@ -135,7 +250,20 @@ export const raffleService = {
     if (error) throw error
   },
 
-  async update(id: string, payload: Partial<Omit<Raffle, 'id' | 'slug' | 'created_at'>>): Promise<Raffle> {
+  /**
+   * Atualiza campos de uma rifa.
+   * Se logMeta for informado, grava um log de operação para o campo alterado.
+   */
+  async update(
+    id: string,
+    payload: Partial<Omit<Raffle, 'id' | 'slug' | 'created_at'>>,
+    logMeta?: {
+      raffleName: string
+      description: string
+      oldValue?:   string
+      newValue?:   string
+    }
+  ): Promise<Raffle> {
     const { data, error } = await supabase
       .from('raffles')
       .update(payload)
@@ -143,6 +271,16 @@ export const raffleService = {
       .select()
       .single()
     if (error) throw error
+    if (logMeta) {
+      await logService.add({
+        raffle_id:   id,
+        raffle_name: logMeta.raffleName,
+        action_type: 'updated',
+        description: logMeta.description,
+        old_value:   logMeta.oldValue,
+        new_value:   logMeta.newValue,
+      })
+    }
     return data
   },
 

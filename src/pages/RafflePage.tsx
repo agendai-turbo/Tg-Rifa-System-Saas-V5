@@ -1,6 +1,6 @@
-import { useState } from 'react'
-import { useParams, Navigate } from 'react-router-dom'
-import { Trophy, Calendar, Hash, DollarSign } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { useParams, Navigate, Link } from 'react-router-dom'
+import { Trophy, ArrowRight, AlertCircle } from 'lucide-react'
 import { useRaffle } from '@/hooks/useRaffle'
 import { useTickets } from '@/hooks/useTickets'
 import { useOrders } from '@/hooks/useOrders'
@@ -9,8 +9,10 @@ import { TicketGrid } from '@/components/raffle/TicketGrid'
 import { TicketLegend } from '@/components/raffle/TicketLegend'
 import { CheckoutForm } from '@/components/raffle/CheckoutForm'
 import { PixModal } from '@/components/raffle/PixModal'
+import { raffleService } from '@/services/raffleService'
 import { formatCurrency, formatDate } from '@/lib/utils'
-import type { Order } from '@/types'
+import { Button } from '@/components/ui/button'
+import type { Order, Raffle } from '@/types'
 
 export function RafflePage() {
   const { id } = useParams<{ id: string }>()
@@ -25,6 +27,25 @@ export function RafflePage() {
     order: Order | null
     numbers: number[]
   }>({ open: false, order: null, numbers: [] })
+
+  // Estado para a rifa ativa mais recente (caso a atual esteja encerrada)
+  const [latestActive, setLatestActive] = useState<Raffle | null>(null)
+  const [latestLoading, setLatestLoading] = useState(false)
+
+  const isClosed = Boolean(
+    raffle && (raffle.status === 'closed' || raffle.deleted_at !== null)
+  )
+
+  useEffect(() => {
+    if (isClosed) {
+      setLatestLoading(true)
+      raffleService
+        .getLatestActive()
+        .then(setLatestActive)
+        .catch((err) => console.error('Erro ao buscar rifa ativa mais recente:', err))
+        .finally(() => setLatestLoading(false))
+    }
+  }, [isClosed])
 
   if (!id) return <Navigate to="/" replace />
 
@@ -44,6 +65,56 @@ export function RafflePage() {
         <p className="text-destructive text-[13px]">Rifa não encontrada.</p>
       </div>
     )
+
+  // ── Se a rifa estiver encerrada/lixeira, exibe a tela de aviso de status ──
+  if (isClosed) {
+    const latestSlugOrId = latestActive ? (latestActive.slug ?? latestActive.id) : null
+
+    return (
+      <div className="min-h-screen min-h-[100dvh] bg-background flex items-center justify-center p-4">
+        <div className="max-w-md w-full rounded-2xl border border-white/8 bg-card shadow-card p-6 text-center space-y-5 animate-in fade-in duration-300">
+          <div className="w-14 h-14 rounded-2xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center mx-auto text-orange-400">
+            <AlertCircle className="w-7 h-7" strokeWidth={1.75} />
+          </div>
+
+          <div className="space-y-2">
+            <h1 className="text-[20px] sm:text-[22px] font-bold text-foreground tracking-tight">
+              Essa Ação Não Está Mais Disponível
+            </h1>
+            <p className="text-[13px] text-muted-foreground leading-relaxed">
+              Esta ação (<strong className="text-foreground">{raffle.name}</strong>) foi encerrada pelo operador e não aceita mais novos bilhetes.
+            </p>
+          </div>
+
+          <div className="pt-2">
+            {latestLoading ? (
+              <div className="flex items-center justify-center py-3">
+                <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+              </div>
+            ) : latestSlugOrId ? (
+              <div className="space-y-3">
+                <p className="text-[12px] font-medium text-emerald-400">
+                  Há uma nova ação disponível para você participar!
+                </p>
+                <Button asChild className="w-full h-11 gap-2 font-semibold text-[14px]">
+                  <Link to={`/rifa/${latestSlugOrId}`}>
+                    <span>Ver Ação Disponível</span>
+                    <ArrowRight className="w-4 h-4" strokeWidth={2} />
+                  </Link>
+                </Button>
+              </div>
+            ) : (
+              <Button asChild variant="outline" className="w-full h-11">
+                <Link to="/">
+                  <span>Ver Página Inicial</span>
+                </Link>
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   const available = tickets.filter((t) => t.status === 'available').length
   const confirmed = tickets.filter((t) => t.status === 'confirmed').length
@@ -98,77 +169,71 @@ export function RafflePage() {
 
       <div className="max-w-2xl mx-auto px-4 space-y-5">
         {/* ── Info cards ── */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <InfoCard icon={Trophy} label="Prêmio" value={raffle.prize} accent="#F5B92F" />
-          <InfoCard icon={DollarSign} label="Por número" value={formatCurrency(raffle.ticket_price)} accent="#F5581C" />
-          <InfoCard icon={Hash} label="Disponíveis" value={String(available)} accent="#3DD16A" />
-          <InfoCard icon={Calendar} label="Sorteio" value={formatDate(raffle.draw_date)} accent="#A0A0A5" />
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div className="rounded-2xl border border-white/6 bg-card p-3.5 space-y-1">
+            <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-[0.04em]">Prêmio</p>
+            <p className="text-[14px] font-semibold text-foreground truncate">{raffle.prize}</p>
+          </div>
+          <div className="rounded-2xl border border-white/6 bg-card p-3.5 space-y-1">
+            <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-[0.04em]">Valor por Número</p>
+            <p className="text-[14px] font-semibold text-foreground">{formatCurrency(raffle.ticket_price)}</p>
+          </div>
+          <div className="col-span-2 sm:col-span-1 rounded-2xl border border-white/6 bg-card p-3.5 space-y-1">
+            <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-[0.04em]">Data do Sorteio</p>
+            <p className="text-[14px] font-semibold text-foreground">
+              {raffle.draw_type === 'sold_out'
+                ? 'Ao vender tudo'
+                : formatDate(raffle.draw_date)}
+            </p>
+          </div>
         </div>
 
-        {/* ── Progress ── */}
-        <div className="rounded-2xl border border-white/6 bg-card p-4 space-y-3">
-          <div className="flex justify-between items-center">
-            <span className="text-[12px] uppercase tracking-[0.04em] text-muted-foreground font-medium">
-              Progresso
-            </span>
-            <span className="text-[12px] font-semibold text-foreground">
-              {confirmed}/{raffle.total_numbers}
-            </span>
+        {/* ── Progress bar ── */}
+        <div className="rounded-2xl border border-white/6 bg-card p-4 space-y-2">
+          <div className="flex justify-between text-[12px]">
+            <span className="text-muted-foreground">Progresso das vendas</span>
+            <span className="font-semibold text-foreground">{progress.toFixed(0)}%</span>
           </div>
-          <div className="w-full bg-white/6 rounded-full h-2 overflow-hidden">
+          <div className="h-2 rounded-full bg-white/6 overflow-hidden">
             <div
-              className="gradient-accent h-2 rounded-full transition-all duration-500"
+              className="h-full gradient-accent rounded-full transition-all duration-500"
               style={{ width: `${progress}%` }}
             />
           </div>
-          <div className="flex justify-between text-[11px] text-muted-foreground">
-            <span>{confirmed} vendidos</span>
-            <span>{Math.round(progress)}%</span>
+          <div className="flex justify-between text-[11px] text-muted-foreground pt-0.5">
+            <span>{confirmed} confirmados</span>
+            <span>{available} disponíveis</span>
           </div>
         </div>
 
-        {/* ── Legend ── */}
+        {/* ── Grid Legend ── */}
         <TicketLegend />
 
-        {/* ── Grid ── */}
+        {/* ── Ticket Grid ── */}
         <TicketGrid
           tickets={tickets}
           selectedNumbers={selectedNumbers}
-          quotaMap={quotaMap}
           ticketPrice={raffle.ticket_price}
           onToggle={toggleNumber}
+          quotaMap={quotaMap}
           onSelectQuota={setNumberQuota}
         />
-
-        {/* Desktop checkout */}
-        {selectedNumbers.length > 0 && (
-          <div className="hidden md:block">
-            <CheckoutForm
-              selectedNumbers={selectedNumbers}
-              ticketPrice={raffle.ticket_price}
-              raffleId={raffle.id}
-              quotaMap={quotaMap}
-              onSubmit={handleCheckout}
-              onClear={clearSelection}
-            />
-          </div>
-        )}
       </div>
 
-      {/* Mobile fixed checkout */}
-      <div className="md:hidden">
+      {/* ── Floating checkout / bar ── */}
+      {selectedNumbers.length > 0 && (
         <CheckoutForm
           selectedNumbers={selectedNumbers}
           ticketPrice={raffle.ticket_price}
           raffleId={raffle.id}
-          quotaMap={quotaMap}
           onSubmit={handleCheckout}
           onClear={clearSelection}
+          quotaMap={quotaMap}
         />
-      </div>
+      )}
 
-      {/* PIX Modal */}
-      {pixModal.open && pixModal.order && (
+      {/* ── Pix Modal ── */}
+      {pixModal.order && (
         <PixModal
           open={pixModal.open}
           onClose={() => setPixModal({ open: false, order: null, numbers: [] })}
@@ -176,30 +241,10 @@ export function RafflePage() {
           customerName={pixModal.order.customer_name}
           customerWhatsapp={pixModal.order.customer_whatsapp}
           selectedNumbers={pixModal.numbers}
-          pixKey={settings.pix_key}
-          whatsappNumber={settings.whatsapp_number}
+          pixKey={settings.pix_key || ''}
+          whatsappNumber={settings.whatsapp_number || ''}
         />
       )}
-    </div>
-  )
-}
-
-function InfoCard({
-  icon: Icon,
-  label,
-  value,
-  accent,
-}: {
-  icon: React.ElementType
-  label: string
-  value: string
-  accent: string
-}) {
-  return (
-    <div className="rounded-2xl border border-white/6 bg-card p-3 flex flex-col items-center gap-1.5 text-center shadow-card">
-      <Icon className="w-4 h-4 shrink-0" style={{ color: accent }} strokeWidth={1.75} />
-      <span className="text-[11px] uppercase tracking-[0.04em] text-muted-foreground">{label}</span>
-      <span className="text-[12px] font-semibold text-foreground leading-tight">{value}</span>
     </div>
   )
 }

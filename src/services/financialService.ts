@@ -38,13 +38,12 @@ export const financialService = {
 
     if (raffleErr) throw raffleErr
 
-    // Busca pedidos confirmados dessa rifa (excluindo os que ainda estão com pagamento pendente)
+    // Busca pedidos confirmados dessa rifa (incluindo fiados)
     const { data: orders, error: ordersErr } = await supabase
       .from('orders')
       .select('*, tickets(*)')
       .eq('raffle_id', raffleId)
       .eq('status', 'confirmed')
-      .eq('payment_pending', false)
 
     if (ordersErr) throw ordersErr
 
@@ -97,12 +96,11 @@ export const financialService = {
     const from = startOfDay(startDate)
     const to   = endOfDay(endDate)
 
-    // Pedidos confirmados no período (excluindo os com pagamento ainda pendente)
+    // Pedidos confirmados no período (incluindo fiados)
     const { data: orders, error: ordersErr } = await supabase
       .from('orders')
       .select('id, raffle_id, total_amount, created_at')
       .eq('status', 'confirmed')
-      .eq('payment_pending', false)
       .gte('created_at', from)
       .lte('created_at', to)
 

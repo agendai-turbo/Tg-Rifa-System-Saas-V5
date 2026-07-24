@@ -4,6 +4,25 @@ export type RaffleStatus   = 'active' | 'closed'
 export type PaymentMethod  = 'pix' | 'dinheiro' | 'a_prazo'
 /** Fração da cota comprada: 50 = meia cota, 100 = cota inteira */
 export type TicketQuota   = 50 | 100
+/**
+ * Tipo de sorteio:
+ *   'fixed_date' → operador define uma data manualmente
+ *   'sold_out'   → sorteio ocorre quando 100% dos bilhetes forem vendidos
+ */
+export type DrawType = 'fixed_date' | 'sold_out'
+
+/**
+ * Tipo de ação registrada no log de operações
+ */
+export type LogActionType =
+  | 'created'
+  | 'updated'
+  | 'closed'
+  | 'reopened'
+  | 'deleted'
+  | 'restored'
+  | 'purged'
+  | 'ticket_canceled'
 
 export interface Raffle {
   id: string
@@ -14,9 +33,13 @@ export interface Raffle {
   ticket_price: number
   total_numbers: number
   draw_date: string
+  /** Tipo de sorteio: data fixa ou automático ao vender tudo */
+  draw_type: DrawType
   image_url: string | null   // ← foto opcional da rifa
   status: RaffleStatus       // ← 'active' | 'closed'
   closed_at: string | null   // ← data/hora do encerramento manual
+  /** Soft-delete: data/hora que a rifa foi movida para a lixeira */
+  deleted_at: string | null
   created_at: string
 }
 
@@ -153,4 +176,16 @@ export interface DrawResult {
     order_id: string
     ticket_numbers: number[]
   } | null
+}
+
+// ── Logs de Operação ──────────────────────────────────────────
+export interface OperationLog {
+  id: string
+  raffle_id: string | null
+  raffle_name: string
+  action_type: LogActionType
+  description: string
+  old_value: string | null
+  new_value: string | null
+  created_at: string
 }

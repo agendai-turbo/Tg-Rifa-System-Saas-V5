@@ -5,7 +5,8 @@ import { Label }         from '@/components/ui/label'
 import { ImageUploader } from '@/components/admin/ImageUploader'
 import { raffleService } from '@/services/raffleService'
 import { ticketService } from '@/services/ticketService'
-import { PlusCircle }    from 'lucide-react'
+import { PlusCircle, Calendar, Info, Zap }    from 'lucide-react'
+import type { DrawType } from '@/types'
 
 interface CreateRaffleFormProps {
   onCreated: () => void
@@ -18,16 +19,26 @@ export function CreateRaffleForm({ onCreated }: CreateRaffleFormProps) {
   const [ticketPrice,  setTicketPrice]  = useState('')
   const [totalNumbers, setTotalNumbers] = useState('')
   const [drawDate,     setDrawDate]     = useState('')
+  const [drawType,     setDrawType]     = useState<DrawType>('fixed_date')
   const [imageFile,    setImageFile]    = useState<File | null>(null)
   const [loading,      setLoading]      = useState(false)
   const [error,        setError]        = useState('')
+
+  // Data/hora atual (informativa — exibida na criação)
+  const createdAtDisplay = new Intl.DateTimeFormat('pt-BR', {
+    day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  }).format(new Date())
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
 
-    if (!name || !prize || !ticketPrice || !totalNumbers || !drawDate) {
+    if (!name || !prize || !ticketPrice || !totalNumbers) {
       return setError('Preencha todos os campos obrigatórios.')
+    }
+    if (drawType === 'fixed_date' && !drawDate) {
+      return setError('Selecione a data do sorteio ou escolha o modo automático.')
     }
 
     const total = parseInt(totalNumbers)
@@ -38,13 +49,11 @@ export function CreateRaffleForm({ onCreated }: CreateRaffleFormProps) {
     setLoading(true)
     try {
       console.log('🔍 Debug - Dados do formulário:', {
-        name,
-        prize,
-        prizeValue,
-        ticketPrice,
-        totalNumbers,
-        drawDate, // Data selecionada pelo usuário
+        name, prize, prizeValue, ticketPrice, totalNumbers, drawDate, drawType,
       })
+
+      // Para "sold_out", usamos uma data sentinel de 9999-12-31 (nunca expira)
+      const finalDrawDate = drawType === 'sold_out' ? '9999-12-31' : drawDate
 
       // 1. Cria a rifa sem imagem primeiro (para obter o ID)
       const rafflePayload = {
@@ -53,45 +62,36 @@ export function CreateRaffleForm({ onCreated }: CreateRaffleFormProps) {
         prize_value:   prizeValue ? parseFloat(prizeValue) : null,
         ticket_price:  parseFloat(ticketPrice),
         total_numbers: total,
-        draw_date:     drawDate, // CRITICAL: usar exatamente a data selecionada
+        draw_date:     finalDrawDate,
+        draw_type:     drawType,
         image_url:     null,
         status:        'active' as const,
         closed_at:     null,
+        deleted_at:    null,
       }
 
       console.log('📤 Debug - Payload enviado para raffleService.create:', rafflePayload)
 
       const raffle = await raffleService.create(rafflePayload)
 
-      console.log('📥 Debug - Rifa criada retornada pelo serviço:', {
-        id: raffle.id,
-        name: raffle.name,
-        draw_date: raffle.draw_date,
-        'draw_date tipo': typeof raffle.draw_date,
-        'rifa completa': JSON.stringify(raffle, null, 2)
-      })
+      console.log('📥 Debug - Rifa criada:', { id: raffle.id, name: raffle.name })
 
-      // 2. Se o operador selecionou uma imagem, faz o upload e atualiza
+      // 2. Upload de imagem se selecionada
       if (imageFile) {
         const imageUrl = await raffleService.uploadImage(raffle.id, imageFile)
         await raffleService.update(raffle.id, { image_url: imageUrl })
       }
 
-      // 3. Gera os tickets com timeout maior para mobile
+      // 3. Gera os tickets
       await ticketService.generateTickets(raffle.id, total)
-      
+
       // Reset do formulário
-      setName('')
-      setPrize('')
-      setPrizeValue('')
-      setTicketPrice('')
-      setTotalNumbers('')
-      setDrawDate('')
-      setImageFile(null)
-      
-      // CORREÇÃO MOBILE: Timeout maior para garantir que o banco finalizou todas as operações
+      setName(''); setPrize(''); setPrizeValue(''); setTicketPrice('')
+      setTotalNumbers(''); setDrawDate(''); setDrawType('fixed_date'); setImageFile(null)
+
+      // Timeout para garantir operações do banco
       await new Promise(resolve => setTimeout(resolve, 1000))
-      
+
       onCreated()
     } catch (e) {
       const errorMessage = e instanceof Error ? e.message : 'Erro desconhecido ao criar rifa'
@@ -119,6 +119,15 @@ export function CreateRaffleForm({ onCreated }: CreateRaffleFormProps) {
             currentUrl={null}
             onFileChange={setImageFile}
           />
+        </div>
+
+        {/* ── Data de criação (informativa) ── */}
+        <div className="flex items-center gap-2 rounded-xl bg-white/3 border border-white/8 px-3 py-2.5">
+          <Calendar className="w-3.5 h-3.5 text-muted-foreground shrink-0" strokeWidth={1.75} />
+          <div>
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Data de criação</p>
+            <p className="text-[12px] text-foreground font-medium">{createdAtDisplay}</p>
+          </div>
         </div>
 
         {/* ── Campos textuais ── */}
@@ -169,7 +178,7 @@ export function CreateRaffleForm({ onCreated }: CreateRaffleFormProps) {
               required
             />
           </div>
-          <div className="space-y-2">
+          <div className="space-y-2 sm:col-span-2">
             <Label htmlFor="prize-value">
               Valor do prêmio (R$) <span className="text-muted-foreground font-normal">— opcional, para cálculo financeiro</span>
             </Label>
@@ -183,15 +192,67 @@ export function CreateRaffleForm({ onCreated }: CreateRaffleFormProps) {
               onChange={(e) => setPrizeValue(e.target.value)}
             />
           </div>
-          <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="draw-date">Data do sorteio</Label>
-            <Input
-              id="draw-date"
-              type="date"
-              value={drawDate}
-              onChange={(e) => setDrawDate(e.target.value)}
-              required
-            />
+
+          {/* ── Data do Sorteio — dois modos ── */}
+          <div className="space-y-3 sm:col-span-2">
+            <Label>Data do Sorteio</Label>
+
+            {/* Seletor de modo */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setDrawType('fixed_date')}
+                className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-left transition-all ${
+                  drawType === 'fixed_date'
+                    ? 'border-primary bg-primary/10 text-foreground'
+                    : 'border-white/8 bg-white/3 text-muted-foreground hover:border-white/15'
+                }`}
+              >
+                <Calendar className={`w-4 h-4 shrink-0 ${drawType === 'fixed_date' ? 'text-primary' : 'text-muted-foreground'}`} strokeWidth={1.75} />
+                <div>
+                  <p className="text-[12px] font-semibold">Data Fixa</p>
+                  <p className="text-[10px] opacity-70">Definir uma data</p>
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDrawType('sold_out')}
+                className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-left transition-all ${
+                  drawType === 'sold_out'
+                    ? 'border-primary bg-primary/10 text-foreground'
+                    : 'border-white/8 bg-white/3 text-muted-foreground hover:border-white/15'
+                }`}
+              >
+                <Zap className={`w-4 h-4 shrink-0 ${drawType === 'sold_out' ? 'text-primary' : 'text-muted-foreground'}`} strokeWidth={1.75} />
+                <div>
+                  <p className="text-[12px] font-semibold">Automático</p>
+                  <p className="text-[10px] opacity-70">Ao vender tudo</p>
+                </div>
+              </button>
+            </div>
+
+            {/* Input de data — apenas no modo fixed_date */}
+            {drawType === 'fixed_date' && (
+              <Input
+                id="draw-date"
+                type="date"
+                value={drawDate}
+                onChange={(e) => setDrawDate(e.target.value)}
+                required
+              />
+            )}
+
+            {/* Informação do modo automático */}
+            {drawType === 'sold_out' && (
+              <div className="flex items-start gap-2.5 rounded-xl bg-primary/5 border border-primary/15 px-3.5 py-3">
+                <Info className="w-4 h-4 text-primary shrink-0 mt-0.5" strokeWidth={1.75} />
+                <p className="text-[12px] text-muted-foreground leading-relaxed">
+                  O sorteio será realizado{' '}
+                  <span className="text-foreground font-medium">automaticamente assim que todos os bilhetes forem vendidos.</span>{' '}
+                  Você poderá alterar para uma data fixa a qualquer momento nas configurações da rifa.
+                </p>
+              </div>
+            )}
           </div>
         </div>
 
