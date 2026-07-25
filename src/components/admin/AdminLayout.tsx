@@ -1,5 +1,5 @@
 import { Link, useNavigate, useLocation } from 'react-router-dom'
-import { LayoutDashboard, Ticket, Settings, Users, LogOut, Menu, X, Zap, DollarSign, AlertTriangle, ClipboardList } from 'lucide-react'
+import { LayoutDashboard, Ticket, Settings, Users, LogOut, Menu, X, Zap, DollarSign, AlertTriangle, ClipboardList, ShieldCheck } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { Button }              from '@/components/ui/button'
 import { useAuth }             from '@/hooks/useAuth'
@@ -7,7 +7,8 @@ import { useSettingsContext }  from '@/context/SettingsContext'
 import { cn }                  from '@/lib/utils'
 
 const navItems = [
-  { to: '/admin/dashboard',   label: 'Dashboard',        icon: LayoutDashboard, accent: false },
+  { to: '/superadmin/dashboard', label: 'SuperAdmin SaaS', icon: ShieldCheck, accent: false, highlight: true },
+  { to: '/admin/dashboard',   label: 'Dashboard Rifa',   icon: LayoutDashboard, accent: false },
   { to: '/admin/raffles',     label: 'Rifas',             icon: Ticket,          accent: false },
   { to: '/admin/operator',    label: 'Modo Operador',     icon: Zap,             accent: false },
   { to: '/admin/crm',         label: 'Clientes (CRM)',    icon: Users,           accent: false },
@@ -78,15 +79,25 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={handleSignOut}
-          className="text-muted-foreground hover:text-foreground text-[13px] shrink-0"
-        >
-          <LogOut className="w-4 h-4" />
-          <span className="hidden sm:inline">Sair</span>
-        </Button>
+        <div className="flex items-center gap-2">
+          <Link
+            to="/superadmin/dashboard"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-primary to-emerald-500 text-white font-bold text-xs shadow-md shadow-primary/20 hover:brightness-110 transition-all shrink-0"
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span>SuperAdmin SaaS</span>
+          </Link>
+
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleSignOut}
+            className="text-muted-foreground hover:text-foreground text-[13px] shrink-0"
+          >
+            <LogOut className="w-4 h-4" />
+            <span className="hidden sm:inline">Sair</span>
+          </Button>
+        </div>
       </header>
 
       <div className="flex flex-1 min-h-0">

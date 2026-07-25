@@ -189,3 +189,67 @@ export interface OperationLog {
   new_value: string | null
   created_at: string
 }
+
+// ── SuperAdmin SaaS & Planos ──────────────────────────────────
+export type SaaSPlanStatus = 'active' | 'inactive'
+export type SaaSTenantStatus = 'active' | 'suspended' | 'deleted'
+export type SaaSFinancialPeriod = 'day' | 'week' | 'month' | 'custom'
+
+export interface SaaSPlan {
+  id: string
+  name: string
+  price: number
+  duration_days: number
+  description: string | null
+  status: SaaSPlanStatus
+  created_at: string
+  updated_at?: string
+}
+
+export interface CreateSaaSPlanPayload {
+  name: string
+  price: number
+  duration_days: number
+  description?: string
+  status?: SaaSPlanStatus
+}
+
+export interface SaaSTenant {
+  id: string
+  user_id: string
+  slug: string
+  company_name: string
+  owner_email: string
+  owner_phone: string | null
+  plan_id: string | null
+  plan?: SaaSPlan | null
+  plan_started_at: string | null
+  plan_expires_at: string | null
+  status: SaaSTenantStatus
+  created_at: string
+}
+
+export interface SaaSFinancialEntry {
+  id: string
+  tenant_id: string | null
+  tenant_name: string
+  plan_id: string | null
+  plan_name: string
+  amount: number
+  activated_at: string
+  period_start: string
+  period_end: string | null
+  status: 'confirmed' | 'pending' | 'canceled'
+  notes: string | null
+  created_at: string
+}
+
+export interface SaaSFinancialMetrics {
+  totalRevenue: number
+  monthRevenue: number
+  weekRevenue: number
+  todayRevenue: number
+  activeCount: number
+  averageTicket: number
+}
+

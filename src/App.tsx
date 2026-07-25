@@ -15,6 +15,8 @@ import { InstallPrompt }   from '@/components/ui/InstallPrompt'
 import { useSettingsContext } from '@/context/SettingsContext'
 import { useLogoFavicon }  from '@/hooks/useLogoFavicon'
 
+import { SuperAdminDashboardPage } from '@/pages/superadmin/SuperAdminDashboardPage'
+
 function AppShell() {
   const { settings } = useSettingsContext()
 
@@ -30,6 +32,10 @@ function AppShell() {
         {/* Public */}
         <Route path="/"          element={<HomePage />} />
         <Route path="/rifa/:id"  element={<RafflePage />} />
+
+        {/* SuperAdmin */}
+        <Route path="/superadmin/dashboard" element={<ProtectedRoute><SuperAdminDashboardPage /></ProtectedRoute>} />
+        <Route path="/superadmin"           element={<Navigate to="/superadmin/dashboard" replace />} />
 
         {/* Admin */}
         <Route path="/admin/login"        element={<LoginPage />} />
