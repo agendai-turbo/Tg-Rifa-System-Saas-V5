@@ -197,31 +197,46 @@ export const raffleService = {
 
   /**
    * Busca rifa por slug (URL amigável) ou por id (fallback retrocompatível).
-   * Tenta slug primeiro; se não encontrar, tenta pelo id.
+   * Tenta busca com e sem filtro de tenant_id para garantir que links públicos abram.
    */
   async getBySlugOrId(slugOrId: string, tenantId?: string | null): Promise<Raffle> {
-    // Tenta pelo slug primeiro
-    let querySlug = supabase
+    // 1. Tenta buscar pelo slug com tenantId (se disponível)
+    if (tenantId) {
+      const { data: bySlugTenant } = await supabase
+        .from('raffles')
+        .select('*')
+        .eq('slug', slugOrId)
+        .eq('tenant_id', tenantId)
+        .maybeSingle()
+      if (bySlugTenant) return bySlugTenant
+    }
+
+    // 2. Busca pelo slug globalmente (garante acesso infalível via link direto da rifa)
+    const { data: bySlug, error: slugError } = await supabase
       .from('raffles')
       .select('*')
       .eq('slug', slugOrId)
-
-    if (tenantId) querySlug = querySlug.eq('tenant_id', tenantId)
-
-    const { data: bySlug, error: slugError } = await querySlug.maybeSingle()
+      .maybeSingle()
 
     if (slugError) throw slugError
     if (bySlug) return bySlug
 
-    // Fallback: busca pelo id (rifas antigas sem slug)
-    let queryId = supabase
+    // 3. Fallback: busca pelo id (rifas antigas ou consulta direta por UUID)
+    if (tenantId) {
+      const { data: byIdTenant } = await supabase
+        .from('raffles')
+        .select('*')
+        .eq('id', slugOrId)
+        .eq('tenant_id', tenantId)
+        .maybeSingle()
+      if (byIdTenant) return byIdTenant
+    }
+
+    const { data: byId, error: idError } = await supabase
       .from('raffles')
       .select('*')
       .eq('id', slugOrId)
-
-    if (tenantId) queryId = queryId.eq('tenant_id', tenantId)
-
-    const { data: byId, error: idError } = await queryId.maybeSingle()
+      .maybeSingle()
 
     if (idError) throw idError
     if (byId) return byId
@@ -248,8 +263,8 @@ export const raffleService = {
 
     // Retry automático se houver colisão de slug (HTTP 409 / Code 23505)
     if (error && (error.code === '23505' || (error as any).status === 409 || error.message?.includes('duplicate key'))) {
-      console.warn('⚠️ Conflito de slug detectado. Gerando slug alternativo único...')
-      slug = generateRaffleSlug(payload.name, raffleDate) + '-' + Math.random().toString(36).substring(2, 6)
+      console.warn('⚠️ Conflito de slug detectado. Gerando slug com novo código exclusivo...')
+      slug = generateRaffleSlug(payload.name, raffleDate)
       finalPayload = { ...payload, slug }
       const retryResult = await supabase
         .from('raffles')

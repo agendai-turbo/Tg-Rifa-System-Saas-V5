@@ -37,9 +37,9 @@ function AppShell() {
         <Route path="/:slug/rifa/:id" element={<RafflePage />} />
 
         {/* SuperAdmin Master Routes */}
-        <Route path="/superadmin/login"      element={<SuperAdminLoginPage />} />
-        <Route path="/superadmin/dashboard" element={<ProtectedRoute><SuperAdminDashboardPage /></ProtectedRoute>} />
-        <Route path="/superadmin/settings"  element={<ProtectedRoute><SuperAdminSettingsPage /></ProtectedRoute>} />
+        <Route path="/superadmin/login"     element={<SuperAdminLoginPage />} />
+        <Route path="/superadmin/dashboard" element={<ProtectedRoute requireSuperAdmin><SuperAdminDashboardPage /></ProtectedRoute>} />
+        <Route path="/superadmin/settings"  element={<ProtectedRoute requireSuperAdmin><SuperAdminSettingsPage /></ProtectedRoute>} />
         <Route path="/superadmin"           element={<SuperAdminLoginPage />} />
 
         {/* Admin Routes Standard */}
@@ -55,6 +55,7 @@ function AppShell() {
         <Route path="/admin"              element={<Navigate to="/admin/dashboard" replace />} />
 
         {/* Tenant Dynamic Routes (e.g. /:slug/admin/dashboard) */}
+        <Route path="/:slug/admin/login"      element={<LoginPage />} />
         <Route path="/:slug/admin/dashboard"  element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
         <Route path="/:slug/admin/raffles"    element={<ProtectedRoute><RafflesPage /></ProtectedRoute>} />
         <Route path="/:slug/admin/operator"   element={<ProtectedRoute><OperatorPage /></ProtectedRoute>} />

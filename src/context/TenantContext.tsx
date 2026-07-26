@@ -52,6 +52,11 @@ export function TenantProvider({ children }: { children: ReactNode }) {
         }
       }
 
+      // Auxiliar para ignorar reescrita de URL em telas de login e área master
+      const isExemptRoute = 
+        location.pathname.startsWith('/admin/login') ||
+        location.pathname.startsWith('/superadmin')
+
       // 3. Se NÃO temos slug na URL ou slug não bateu:
       // Tenta achar o tenant vinculado ao usuário logado
       if (currentUser) {
@@ -60,7 +65,7 @@ export function TenantProvider({ children }: { children: ReactNode }) {
           setTenant(userTenant)
           setIsSuperAdminAccess(false)
           // Redireciona a URL sem slug (/admin/raffles) para com slug (/:slug/admin/raffles)
-          if (location.pathname.startsWith('/admin')) {
+          if (location.pathname.startsWith('/admin') && !isExemptRoute) {
             const newPath = location.pathname.replace('/admin', `/${userTenant.slug}/admin`)
             navigate(newPath, { replace: true })
           }
@@ -75,7 +80,7 @@ export function TenantProvider({ children }: { children: ReactNode }) {
         const defaultTenant = allTenants[0]
         setTenant(defaultTenant)
         setIsSuperAdminAccess(true)
-        if (location.pathname.startsWith('/admin')) {
+        if (location.pathname.startsWith('/admin') && !isExemptRoute) {
           const newPath = location.pathname.replace('/admin', `/${defaultTenant.slug}/admin`)
           navigate(newPath, { replace: true })
         }

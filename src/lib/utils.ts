@@ -63,16 +63,29 @@ export function formatDate(dateStr: string): string {
 }
 
 /**
- * Gera um slug amigável para a URL da rifa.
- * Formato: DD-MM-AAAA-nome-da-acao
+ * Gera um código alfanumérico aleatório exclusivo com até N caracteres (padrão: 8).
+ */
+export function generateUniqueCode(length = 8): string {
+  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789'
+  let result = ''
+  for (let i = 0; i < length; i++) {
+    result += chars.charAt(Math.floor(Math.random() * chars.length))
+  }
+  return result
+}
+
+/**
+ * Gera um slug amigável e exclusivo para a URL pública da rifa.
+ * Formato: {slug-da-acao}-{DD-MM-AAAA}-{codigo-exclusivo-8-chars}
  *
- * Exemplo: "Rifa do iPhone 15" criada em 12/07/2026
- *   → "12-07-2026-rifa-do-iphone-15"
+ * Exemplo: "Ação 2000 Reais no PIX" criada em 26/07/2026
+ *   → "acao-2000-reais-no-pix-26-07-2026-k8f2m9p1"
  */
 export function generateRaffleSlug(name: string, date: Date = new Date()): string {
   const day   = String(date.getDate()).padStart(2, '0')
   const month = String(date.getMonth() + 1).padStart(2, '0')
   const year  = date.getFullYear()
+  const dateStr = `${day}-${month}-${year}`
 
   const safeName = name
     .normalize('NFD')                          // decompõe acentos
@@ -82,11 +95,10 @@ export function generateRaffleSlug(name: string, date: Date = new Date()): strin
     .replace(/[^a-z0-9\s-]/g, '')             // remove caracteres especiais
     .replace(/\s+/g, '-')                      // espaços → hífen
     .replace(/-+/g, '-')                       // hífens duplos → um
-    .slice(0, 60)                              // limita comprimento
+    .slice(0, 50)                              // limita comprimento para manter a URL limpa
 
-  const timestamp = Date.now().toString(36)
-  const uniqueHash = Math.random().toString(36).substring(2, 7)
-  return `${day}-${month}-${year}-${safeName}-${timestamp}-${uniqueHash}`
+  const uniqueCode = generateUniqueCode(8)
+  return `${safeName}-${dateStr}-${uniqueCode}`
 }
 
 /**

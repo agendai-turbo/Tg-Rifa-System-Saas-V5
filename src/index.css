@@ -216,4 +216,27 @@
   .duration-300 {
     animation-duration: 300ms;
   }
+
+  /* ── Neon Dark Theme Utilities ── */
+  .neon-glow-emerald {
+    box-shadow: 0 0 30px rgba(0, 230, 118, 0.25);
+  }
+
+  .neon-glow-emerald-lg {
+    box-shadow: 0 0 60px rgba(0, 230, 118, 0.35);
+  }
+
+  .neon-border-glow {
+    border: 1px solid rgba(0, 230, 118, 0.3);
+    box-shadow: 0 0 25px rgba(0, 230, 118, 0.12);
+  }
+
+  .bg-dark-mesh {
+    background-color: #06090F;
+    background-image: 
+      radial-gradient(at 50% 0%, rgba(0, 230, 118, 0.12) 0px, transparent 65%),
+      radial-gradient(at 100% 50%, rgba(16, 185, 129, 0.08) 0px, transparent 50%),
+      radial-gradient(at 0% 100%, rgba(6, 182, 212, 0.06) 0px, transparent 50%);
+  }
 }
+
