@@ -42,9 +42,13 @@ export default defineConfig({
         ],
       },
       workbox: {
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
+
         // Cache de rotas da aplicação (SPA)
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api/, /^\/admin\/login/],
+        navigateFallbackDenylist: [/^\/api/],
 
         // Estratégias de cache
         runtimeCaching: [
@@ -67,17 +71,6 @@ export default defineConfig({
               cacheableResponse: { statuses: [0, 200] },
             },
           },
-          // Supabase API — NetworkFirst (dados sempre frescos, fallback em cache)
-          {
-            urlPattern: /^https:\/\/.*\.supabase\.co\/.*/i,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'supabase-api-cache',
-              expiration: { maxEntries: 50, maxAgeSeconds: 60 * 5 },
-              networkTimeoutSeconds: 10,
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
           // Assets estáticos — StaleWhileRevalidate
           {
             urlPattern: /\.(?:png|jpg|jpeg|svg|gif|webp|ico)$/i,
@@ -93,8 +86,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
       },
       devOptions: {
-        enabled: true, // ativa SW em dev para testar
-        type: 'module',
+        enabled: false,
       },
     }),
   ],

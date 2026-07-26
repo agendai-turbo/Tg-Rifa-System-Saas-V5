@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AdminLayout } from '@/components/admin/AdminLayout'
 import { OrderCard } from '@/components/admin/OrderCard'
@@ -7,6 +7,8 @@ import { PaymentMethodModal } from '@/components/admin/PaymentMethodModal'
 import { useOrders } from '@/hooks/useOrders'
 import { useRaffles } from '@/hooks/useRaffle'
 import { useDashboardFinancial, usePeriodFinancial } from '@/hooks/useFinancial'
+import { useTenantContext } from '@/context/TenantContext'
+import { analyticsService } from '@/services/analyticsService'
 import { Button } from '@/components/ui/button'
 import { Input }  from '@/components/ui/input'
 import { Label }  from '@/components/ui/label'
@@ -26,9 +28,17 @@ const filters: { value: OrderStatus | 'all'; label: string }[] = [
 ]
 
 export function DashboardPage() {
+  const { tenantId, tenant } = useTenantContext()
   const { raffles } = useRaffles()
   const navigate = useNavigate()
   const [selectedRaffleId, setSelectedRaffleId] = useState<string>('')
+
+  // Rastreia acesso ao painel do tenant
+  useEffect(() => {
+    if (tenantId) {
+      analyticsService.trackView('tenant_store', tenantId, null, tenant?.slug)
+    }
+  }, [tenantId, tenant?.slug])
 
   // Passa o id da rifa selecionada para buscar apenas os pedidos daquela ação
   const activeRaffleId = selectedRaffleId || raffles[0]?.id

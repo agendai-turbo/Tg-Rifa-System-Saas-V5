@@ -8,11 +8,21 @@ import {
   SaaSFinancialPeriod
 } from '@/types'
 import { superAdminService } from '@/services/superAdminService'
+import { PageViewMetrics } from '@/services/analyticsService'
 
 export function useSuperAdmin() {
   const [plans, setPlans] = useState<SaaSPlan[]>([])
   const [tenants, setTenants] = useState<SaaSTenant[]>([])
   const [financialEntries, setFinancialEntries] = useState<SaaSFinancialEntry[]>([])
+  const [viewsMetrics, setViewsMetrics] = useState<PageViewMetrics>({
+    totalViews: 0,
+    todayViews: 0,
+    homeViews: 0,
+    tenantViews: 0,
+    raffleViews: 0,
+    tenantBreakdown: [],
+    raffleBreakdown: []
+  })
   const [metrics, setMetrics] = useState<SaaSFinancialMetrics>({
     totalRevenue: 0,
     monthRevenue: 0,
@@ -35,15 +45,17 @@ export function useSuperAdmin() {
     setLoading(true)
     setError(null)
     try {
-      const [fetchedPlans, fetchedTenants, fetchedMetrics] = await Promise.all([
+      const [fetchedPlans, fetchedTenants, fetchedMetrics, fetchedViews] = await Promise.all([
         superAdminService.getPlans(),
         superAdminService.getTenants(),
-        superAdminService.getFinancialMetrics()
+        superAdminService.getFinancialMetrics(),
+        superAdminService.getViewsMetrics()
       ])
 
       setPlans(fetchedPlans)
       setTenants(fetchedTenants)
       setMetrics(fetchedMetrics)
+      setViewsMetrics(fetchedViews)
 
       // Carregar financeiro filtrado
       const { entries, chartData: chart } = await superAdminService.getFilteredFinancial(
@@ -100,15 +112,36 @@ export function useSuperAdmin() {
     }
   }
 
+  const createTenant = async (payload: any) => {
+    try {
+      const newTenant = await superAdminService.createTenant(payload)
+      setTenants(prev => [newTenant, ...prev])
+      await loadData()
+      return newTenant
+    } catch (e) {
+      console.error('Erro ao criar tenant:', e)
+      throw e
+    }
+  }
+
+  const deleteTenant = async (id: string) => {
+    try {
+      await superAdminService.deleteTenant(id)
+      setTenants(prev => prev.filter(t => t.id !== id))
+      await loadData()
+    } catch (e) {
+      console.error('Erro ao excluir tenant:', e)
+      throw e
+    }
+  }
+
   const assignPlanToTenant = async (tenantId: string, planId: string) => {
     try {
-      const { tenant, entry } = await superAdminService.assignPlanToTenant(tenantId, planId)
-      setTenants(prev => prev.map(t => (t.id === tenant.id ? tenant : t)))
-      setFinancialEntries(prev => [entry, ...prev])
+      const result = await superAdminService.assignPlanToTenant(tenantId, planId)
       await loadData()
-      return { tenant, entry }
+      return result
     } catch (e) {
-      console.error('Erro ao atribuir plano ao cliente:', e)
+      console.error('Erro ao atribuir plano ao tenant:', e)
       throw e
     }
   }
@@ -118,6 +151,7 @@ export function useSuperAdmin() {
     tenants,
     financialEntries,
     metrics,
+    viewsMetrics,
     chartData,
     loading,
     error,
@@ -131,6 +165,8 @@ export function useSuperAdmin() {
     createPlan,
     updatePlan,
     deletePlan,
+    createTenant,
+    deleteTenant,
     assignPlanToTenant
   }
 }

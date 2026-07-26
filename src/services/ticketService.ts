@@ -12,7 +12,7 @@ export const ticketService = {
     return data ?? []
   },
 
-  async generateTickets(raffleId: string, total: number): Promise<void> {
+  async generateTickets(raffleId: string, total: number, tenantId?: string | null): Promise<void> {
     try {
       const tickets = Array.from({ length: total }, (_, i) => ({
         raffle_id: raffleId,
@@ -20,6 +20,7 @@ export const ticketService = {
         status: 'available' as const,
         order_id: null,
         quota: 100 as const, // Valor padrão explícito
+        tenant_id: tenantId || null,
       }))
 
       // CORREÇÃO MOBILE: Insere em batches menores para evitar timeouts

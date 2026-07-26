@@ -11,6 +11,7 @@
 import { useState, useCallback, useMemo } from 'react'
 import { cn } from '@/lib/utils'
 import { QuotaSelector } from '@/components/raffle/QuotaSelector'
+import { useSettingsContext } from '@/context/SettingsContext'
 import type { Ticket, TicketQuota } from '@/types'
 
 interface OperatorTicketGridProps {
@@ -32,8 +33,11 @@ export function OperatorTicketGrid({
   onSetQuota,
   onClearSelection,
 }: OperatorTicketGridProps) {
+  const { settings } = useSettingsContext()
   /** Número cujo popup de cota está aberto */
   const [popupNumber, setPopupNumber] = useState<number | null>(null)
+
+  const allow50Quota = settings.allow_50_quota ?? true
 
   const handleTicketClick = useCallback(
     (ticket: Pick<Ticket, 'number' | 'status'>) => {
@@ -46,16 +50,20 @@ export function OperatorTicketGrid({
         return
       }
 
-      // Abre o popup de cota
-      if (onSetQuota && ticketPrice > 0) {
+      // Se a venda de 50% estiver permitida, abre o popup de cota
+      if (allow50Quota && onSetQuota && ticketPrice > 0) {
         setPopupNumber((prev) => (prev === ticket.number ? null : ticket.number))
         return
       }
 
-      // Fallback sem popup
-      onToggle(ticket.number)
+      // Se 50% estiver desativado (allow50Quota = false): seleciona 100% diretamente em 1 clique
+      if (onSetQuota) {
+        onSetQuota(ticket.number, 100)
+      } else {
+        onToggle(ticket.number)
+      }
     },
-    [selectedNumbers, onToggle, onSetQuota, ticketPrice]
+    [selectedNumbers, onToggle, onSetQuota, ticketPrice, allow50Quota]
   )
 
   const handleQuotaSelect = useCallback(
@@ -215,6 +223,7 @@ export function OperatorTicketGrid({
                   number={number}
                   ticketPrice={ticketPrice}
                   isHalfAvailable={isHalfAvailable}
+                  allow50Quota={settings.allow_50_quota ?? true}
                   onSelect={(quota) => handleQuotaSelect(number, quota)}
                   onClose={() => setPopupNumber(null)}
                 />

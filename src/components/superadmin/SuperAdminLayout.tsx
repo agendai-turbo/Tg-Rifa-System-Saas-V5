@@ -1,110 +1,371 @@
-import React from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { ShieldCheck, LogOut, Layers, DollarSign, Users, ArrowLeft } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import React, { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import {
+  LogOut, Layers, DollarSign,
+  Users, Settings, ChevronLeft, ChevronRight,
+  LayoutDashboard
+} from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
+
+export type SuperAdminTab = 'dashboard' | 'plans' | 'financial' | 'tenants' | 'settings'
 
 interface SuperAdminLayoutProps {
   children: React.ReactNode
-  activeTab: 'plans' | 'financial' | 'tenants'
-  setActiveTab: (tab: 'plans' | 'financial' | 'tenants') => void
+  activeTab: SuperAdminTab
+  setActiveTab: (tab: SuperAdminTab) => void
 }
+
+interface NavItem {
+  id: SuperAdminTab
+  label: string
+  icon: React.ElementType
+  path: string
+  badge?: string
+}
+
+const NAV_ITEMS: NavItem[] = [
+  {
+    id: 'dashboard',
+    label: 'Dashboard',
+    icon: LayoutDashboard,
+    path: '/superadmin/dashboard',
+  },
+  {
+    id: 'plans',
+    label: 'Planos',
+    icon: Layers,
+    path: '/superadmin/dashboard',
+  },
+  {
+    id: 'financial',
+    label: 'Financeiro SaaS',
+    icon: DollarSign,
+    path: '/superadmin/dashboard',
+  },
+  {
+    id: 'tenants',
+    label: 'Clientes / Tenants',
+    icon: Users,
+    path: '/superadmin/dashboard',
+  },
+  {
+    id: 'settings',
+    label: 'Configurações',
+    icon: Settings,
+    path: '/superadmin/settings',
+  },
+]
 
 export function SuperAdminLayout({ children, activeTab, setActiveTab }: SuperAdminLayoutProps) {
   const { signOut } = useAuth()
   const navigate = useNavigate()
 
+  // Estado do sidebar: expandido ou retraído
+  const [expanded, setExpanded] = useState(true)
+
   const handleSignOut = async () => {
     await signOut()
-    navigate('/admin/login')
+    navigate('/superadmin/login')
+  }
+
+  const handleNavClick = (item: NavItem) => {
+    setActiveTab(item.id)
+    navigate(item.path)
   }
 
   return (
-    <div className="min-h-screen min-h-[100dvh] bg-[#0A0D14] text-foreground flex flex-col font-sans">
-      {/* Topbar Master */}
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0F1420]/80 backdrop-blur-md px-4 md:px-8 h-16 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <Link
-            to="/admin/dashboard"
-            className="p-2 rounded-xl text-muted-foreground hover:text-white hover:bg-white/5 transition-colors flex items-center gap-1.5 text-xs font-medium mr-2"
-            title="Voltar ao Painel da Rifa"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span className="hidden sm:inline">Painel Operator</span>
-          </Link>
-          <div className="h-4 w-[1px] bg-white/10 hidden sm:block" />
+    <div
+      className="min-h-screen min-h-[100dvh] flex font-sans"
+      style={{ background: '#0b0e13', color: '#ffffff' }}
+    >
 
-          <div className="w-9 h-9 rounded-xl gradient-accent flex items-center justify-center shadow-lg shadow-primary/20 shrink-0">
-            <ShieldCheck className="w-5 h-5 text-white" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-extrabold text-white text-base tracking-tight">SuperAdmin</span>
-              <span className="px-2 py-0.5 text-[10px] uppercase font-bold tracking-wider rounded-md bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                SaaS Master
+      {/* ═══════════════════════════════════════
+          SIDEBAR VERTICAL — Expansível/Retrátil
+      ═══════════════════════════════════════ */}
+      <aside
+        style={{
+          minHeight: '100dvh',
+          background: '#0f1117',
+          borderRight: '1px solid rgba(255,255,255,0.06)',
+          width: expanded ? '220px' : '64px',
+          transition: 'width 300ms ease-in-out',
+          position: 'relative',
+          zIndex: 30,
+          display: 'flex',
+          flexDirection: 'column',
+          flexShrink: 0,
+        }}
+      >
+        {/* ── Logo / Brand ── */}
+        <div
+          style={{
+            height: '64px',
+            display: 'flex',
+            alignItems: 'center',
+            borderBottom: '1px solid rgba(255,255,255,0.06)',
+            flexShrink: 0,
+            padding: expanded ? '0 16px' : '0',
+            gap: expanded ? '12px' : '0',
+            justifyContent: expanded ? 'flex-start' : 'center',
+          }}
+        >
+          <img
+            src="/logo-rifa-system.png"
+            alt="Rifa System Logo"
+            style={{
+              height: '38px',
+              width: 'auto',
+              maxHeight: '38px',
+              objectFit: 'contain',
+              flexShrink: 0,
+            }}
+          />
+          {expanded && (
+            <div style={{ overflow: 'hidden' }}>
+              <p style={{ fontSize: '13px', fontWeight: 800, color: '#ffffff', lineHeight: 1.2, whiteSpace: 'nowrap' }}>
+                SuperAdmin
+              </p>
+              <span style={{ fontSize: '9px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.12em', color: '#3b82f6' }}>
+                Rifa System
               </span>
             </div>
-            <p className="text-[11px] text-muted-foreground hidden sm:block">Controle de Planos & Financeiro Global</p>
-          </div>
+          )}
         </div>
 
-        <div className="flex items-center gap-3">
-          <Button
-            variant="ghost"
-            size="sm"
+        {/* ── Toggle Button ── */}
+        <button
+          onClick={() => setExpanded((v) => !v)}
+          title={expanded ? 'Retrair menu' : 'Expandir menu'}
+          style={{
+            position: 'absolute',
+            right: '-12px',
+            top: '76px',
+            zIndex: 50,
+            width: '24px',
+            height: '24px',
+            borderRadius: '50%',
+            background: '#151922',
+            border: '1px solid rgba(255,255,255,0.1)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: '#94a3b8',
+            cursor: 'pointer',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.4)',
+            transition: 'border-color 200ms, color 200ms',
+          }}
+          onMouseEnter={e => {
+            (e.currentTarget as HTMLButtonElement).style.borderColor = 'rgba(59,130,246,0.5)'
+            ;(e.currentTarget as HTMLButtonElement).style.color = '#3b82f6'
+          }}
+          onMouseLeave={e => {
+            (e.currentTarget as HTMLButtonElement).style.borderColor = 'rgba(255,255,255,0.1)'
+            ;(e.currentTarget as HTMLButtonElement).style.color = '#94a3b8'
+          }}
+        >
+          {expanded
+            ? <ChevronLeft style={{ width: '14px', height: '14px' }} />
+            : <ChevronRight style={{ width: '14px', height: '14px' }} />
+          }
+        </button>
+
+        {/* ── Navigation Items ── */}
+        <nav style={{ flex: 1, padding: '16px 8px', display: 'flex', flexDirection: 'column', gap: '2px', overflow: 'hidden' }}>
+          {expanded && (
+            <p style={{
+              padding: '0 12px 8px',
+              fontSize: '9px',
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              letterSpacing: '0.12em',
+              color: 'rgba(148,163,184,0.4)',
+              whiteSpace: 'nowrap',
+            }}>
+              Navegação
+            </p>
+          )}
+
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon
+            const isActive = activeTab === item.id
+            return (
+              <button
+                key={item.id}
+                onClick={() => handleNavClick(item)}
+                title={!expanded ? item.label : undefined}
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: expanded ? '12px' : '0',
+                  justifyContent: expanded ? 'flex-start' : 'center',
+                  padding: expanded ? '10px 12px' : '10px 0',
+                  borderRadius: '10px',
+                  border: isActive ? '1px solid rgba(59,130,246,0.25)' : '1px solid transparent',
+                  background: isActive
+                    ? 'linear-gradient(90deg, rgba(59,130,246,0.15) 0%, rgba(59,130,246,0.05) 100%)'
+                    : 'transparent',
+                  cursor: 'pointer',
+                  transition: 'all 200ms ease',
+                  position: 'relative',
+                  textAlign: 'left',
+                }}
+                onMouseEnter={e => {
+                  if (!isActive) {
+                    (e.currentTarget as HTMLButtonElement).style.background = 'rgba(255,255,255,0.04)'
+                  }
+                }}
+                onMouseLeave={e => {
+                  if (!isActive) {
+                    (e.currentTarget as HTMLButtonElement).style.background = 'transparent'
+                  }
+                }}
+              >
+                <Icon
+                  style={{
+                    width: '18px',
+                    height: '18px',
+                    flexShrink: 0,
+                    color: isActive ? '#3b82f6' : '#64748b',
+                  }}
+                  strokeWidth={isActive ? 2.2 : 1.75}
+                />
+                {expanded && (
+                  <span style={{
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    color: isActive ? '#ffffff' : '#94a3b8',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}>
+                    {item.label}
+                  </span>
+                )}
+                {expanded && item.badge && (
+                  <span style={{
+                    marginLeft: 'auto',
+                    padding: '1px 6px',
+                    fontSize: '9px',
+                    fontWeight: 700,
+                    borderRadius: '9999px',
+                    background: 'rgba(59,130,246,0.15)',
+                    color: '#3b82f6',
+                    border: '1px solid rgba(59,130,246,0.25)',
+                  }}>
+                    {item.badge}
+                  </span>
+                )}
+                {/* Indicador lateral quando retraído */}
+                {!expanded && isActive && (
+                  <span style={{
+                    position: 'absolute',
+                    right: 0,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    width: '3px',
+                    height: '20px',
+                    borderRadius: '3px 0 0 3px',
+                    background: '#3b82f6',
+                  }} />
+                )}
+                {/* Glow no item ativo */}
+                {isActive && (
+                  <span style={{
+                    position: 'absolute',
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: '3px',
+                    borderRadius: '0 3px 3px 0',
+                    background: 'linear-gradient(180deg, #3b82f6, #a855f7)',
+                    boxShadow: '0 0 8px rgba(59,130,246,0.6)',
+                  }} />
+                )}
+              </button>
+            )
+          })}
+        </nav>
+
+        {/* ── Footer do Sidebar ── */}
+        <div style={{ flexShrink: 0, padding: '8px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+          <button
             onClick={handleSignOut}
-            className="text-muted-foreground hover:text-white hover:bg-white/5 text-xs"
+            title={!expanded ? 'Sair' : undefined}
+            style={{
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              gap: expanded ? '12px' : '0',
+              justifyContent: expanded ? 'flex-start' : 'center',
+              padding: expanded ? '10px 12px' : '10px 0',
+              borderRadius: '10px',
+              border: '1px solid transparent',
+              background: 'transparent',
+              cursor: 'pointer',
+              color: '#64748b',
+              transition: 'all 200ms ease',
+            }}
+            onMouseEnter={e => {
+              (e.currentTarget as HTMLButtonElement).style.color = '#ef4444'
+              ;(e.currentTarget as HTMLButtonElement).style.background = 'rgba(239,68,68,0.07)'
+            }}
+            onMouseLeave={e => {
+              (e.currentTarget as HTMLButtonElement).style.color = '#64748b'
+              ;(e.currentTarget as HTMLButtonElement).style.background = 'transparent'
+            }}
           >
-            <LogOut className="w-4 h-4 mr-1.5" />
-            Sair
-          </Button>
-        </div>
-      </header>
-
-      {/* Main Container */}
-      <div className="flex-1 max-w-7xl w-full mx-auto p-4 md:p-8 space-y-6">
-        {/* Navigation Tabs */}
-        <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-[#131926] border border-white/10 w-fit">
-          <button
-            onClick={() => setActiveTab('plans')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 ${
-              activeTab === 'plans'
-                ? 'bg-gradient-to-r from-primary to-emerald-500 text-white shadow-md shadow-primary/25'
-                : 'text-muted-foreground hover:text-white hover:bg-white/5'
-            }`}
-          >
-            <Layers className="w-4 h-4" />
-            Aba Planos
-          </button>
-
-          <button
-            onClick={() => setActiveTab('financial')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 ${
-              activeTab === 'financial'
-                ? 'bg-gradient-to-r from-primary to-emerald-500 text-white shadow-md shadow-primary/25'
-                : 'text-muted-foreground hover:text-white hover:bg-white/5'
-            }`}
-          >
-            <DollarSign className="w-4 h-4" />
-            Control Financeiro SaaS
-          </button>
-
-          <button
-            onClick={() => setActiveTab('tenants')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 ${
-              activeTab === 'tenants'
-                ? 'bg-gradient-to-r from-primary to-emerald-500 text-white shadow-md shadow-primary/25'
-                : 'text-muted-foreground hover:text-white hover:bg-white/5'
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            Clientes / Tenants Ativos
+            <LogOut style={{ width: '18px', height: '18px', flexShrink: 0 }} strokeWidth={1.75} />
+            {expanded && (
+              <span style={{ fontSize: '13px', fontWeight: 600 }}>Sair</span>
+            )}
           </button>
         </div>
+      </aside>
 
-        {/* Content Area */}
-        <main className="space-y-6">
-          {children}
+      {/* ═══════════════════════════════
+          CONTEÚDO PRINCIPAL
+      ═══════════════════════════════ */}
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, overflow: 'hidden' }}>
+        {/* ── Topbar ── */}
+        <header
+          style={{
+            position: 'sticky',
+            top: 0,
+            zIndex: 20,
+            height: '64px',
+            borderBottom: '1px solid rgba(255,255,255,0.06)',
+            background: 'rgba(15,17,23,0.85)',
+            backdropFilter: 'blur(16px)',
+            WebkitBackdropFilter: 'blur(16px)',
+            padding: '0 24px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexShrink: 0,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <LayoutDashboard style={{ width: '16px', height: '16px', color: '#3b82f6' }} />
+            <div>
+              <h1 style={{ fontSize: '14px', fontWeight: 700, color: '#ffffff', lineHeight: 1.2, margin: 0 }}>
+                {NAV_ITEMS.find((i) => i.id === activeTab)?.label ?? 'Painel'}
+              </h1>
+              <p style={{ fontSize: '11px', color: '#64748b', margin: 0 }}>
+                Controle de Planos &amp; Financeiro Global
+              </p>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          </div>
+        </header>
+
+        {/* ── Content ── */}
+        <main style={{ flex: 1, padding: '24px 32px', overflowY: 'auto', overflowX: 'hidden' }}>
+          <div style={{ maxWidth: '1280px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '24px' }}>
+            {children}
+          </div>
         </main>
       </div>
     </div>

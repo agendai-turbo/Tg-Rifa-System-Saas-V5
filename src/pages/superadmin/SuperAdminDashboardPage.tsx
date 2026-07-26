@@ -1,18 +1,20 @@
 import { useState } from 'react'
-import { SuperAdminLayout } from '@/components/superadmin/SuperAdminLayout'
+import { SuperAdminLayout, SuperAdminTab } from '@/components/superadmin/SuperAdminLayout'
+import { SuperAdminOverviewTab } from '@/components/superadmin/SuperAdminOverviewTab'
 import { SuperAdminPlansTab } from '@/components/superadmin/SuperAdminPlansTab'
 import { SuperAdminFinancialTab } from '@/components/superadmin/SuperAdminFinancialTab'
 import { SuperAdminTenantsTab } from '@/components/superadmin/SuperAdminTenantsTab'
 import { useSuperAdmin } from '@/hooks/useSuperAdmin'
 
 export function SuperAdminDashboardPage() {
-  const [activeTab, setActiveTab] = useState<'plans' | 'financial' | 'tenants'>('plans')
+  const [activeTab, setActiveTab] = useState<SuperAdminTab>('dashboard')
 
   const {
     plans,
     tenants,
     financialEntries,
     metrics,
+    viewsMetrics,
     chartData,
     loading,
     error,
@@ -25,6 +27,8 @@ export function SuperAdminDashboardPage() {
     createPlan,
     updatePlan,
     deletePlan,
+    createTenant,
+    deleteTenant,
     assignPlanToTenant
   } = useSuperAdmin()
 
@@ -43,6 +47,17 @@ export function SuperAdminDashboardPage() {
         <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs font-semibold">
           {error}
         </div>
+      )}
+
+      {activeTab === 'dashboard' && (
+        <SuperAdminOverviewTab
+          tenants={tenants}
+          plans={plans}
+          financialEntries={financialEntries}
+          metrics={metrics}
+          viewsMetrics={viewsMetrics}
+          chartData={chartData}
+        />
       )}
 
       {activeTab === 'plans' && (
@@ -75,6 +90,8 @@ export function SuperAdminDashboardPage() {
           tenants={tenants}
           plans={plans}
           onAssignPlan={assignPlanToTenant}
+          onCreateTenant={createTenant}
+          onDeleteTenant={deleteTenant}
         />
       )}
     </SuperAdminLayout>

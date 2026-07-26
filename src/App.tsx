@@ -1,21 +1,23 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
-import { HomePage }        from '@/pages/HomePage'
-import { RafflePage }      from '@/pages/RafflePage'
-import { LoginPage }       from '@/pages/admin/LoginPage'
-import { DashboardPage }   from '@/pages/admin/DashboardPage'
-import { RafflesPage }     from '@/pages/admin/RafflesPage'
-import { SettingsPage }    from '@/pages/admin/SettingsPage'
-import { CRMPage }         from '@/pages/admin/CRMPage'
-import { OperatorPage }    from '@/pages/admin/OperatorPage'
-import { FinancialPage }   from '@/pages/admin/FinancialPage'
-import { DefaultersPage }  from '@/pages/admin/DefaultersPage'
-import { LogsPage }        from '@/pages/admin/LogsPage'
-import { ProtectedRoute }  from '@/components/auth/ProtectedRoute'
-import { InstallPrompt }   from '@/components/ui/InstallPrompt'
-import { useSettingsContext } from '@/context/SettingsContext'
-import { useLogoFavicon }  from '@/hooks/useLogoFavicon'
+import { HomePage }                from '@/pages/HomePage'
+import { RafflePage }              from '@/pages/RafflePage'
+import { LoginPage }               from '@/pages/admin/LoginPage'
+import { DashboardPage }           from '@/pages/admin/DashboardPage'
+import { RafflesPage }             from '@/pages/admin/RafflesPage'
+import { SettingsPage }            from '@/pages/admin/SettingsPage'
+import { CRMPage }                 from '@/pages/admin/CRMPage'
+import { OperatorPage }            from '@/pages/admin/OperatorPage'
+import { FinancialPage }           from '@/pages/admin/FinancialPage'
+import { DefaultersPage }          from '@/pages/admin/DefaultersPage'
+import { LogsPage }                from '@/pages/admin/LogsPage'
+import { ProtectedRoute }          from '@/components/auth/ProtectedRoute'
+import { InstallPrompt }           from '@/components/ui/InstallPrompt'
+import { useSettingsContext }      from '@/context/SettingsContext'
+import { useLogoFavicon }          from '@/hooks/useLogoFavicon'
 
 import { SuperAdminDashboardPage } from '@/pages/superadmin/SuperAdminDashboardPage'
+import { SuperAdminSettingsPage }  from '@/pages/superadmin/SuperAdminSettingsPage'
+import { SuperAdminLoginPage }     from '@/pages/superadmin/SuperAdminLoginPage'
 
 function AppShell() {
   const { settings } = useSettingsContext()
@@ -29,15 +31,18 @@ function AppShell() {
   return (
     <>
       <Routes>
-        {/* Public */}
-        <Route path="/"          element={<HomePage />} />
-        <Route path="/rifa/:id"  element={<RafflePage />} />
+        {/* Public Landing Page */}
+        <Route path="/"               element={<HomePage />} />
+        <Route path="/rifa/:id"       element={<RafflePage />} />
+        <Route path="/:slug/rifa/:id" element={<RafflePage />} />
 
-        {/* SuperAdmin */}
+        {/* SuperAdmin Master Routes */}
+        <Route path="/superadmin/login"      element={<SuperAdminLoginPage />} />
         <Route path="/superadmin/dashboard" element={<ProtectedRoute><SuperAdminDashboardPage /></ProtectedRoute>} />
-        <Route path="/superadmin"           element={<Navigate to="/superadmin/dashboard" replace />} />
+        <Route path="/superadmin/settings"  element={<ProtectedRoute><SuperAdminSettingsPage /></ProtectedRoute>} />
+        <Route path="/superadmin"           element={<SuperAdminLoginPage />} />
 
-        {/* Admin */}
+        {/* Admin Routes Standard */}
         <Route path="/admin/login"        element={<LoginPage />} />
         <Route path="/admin/dashboard"    element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
         <Route path="/admin/raffles"      element={<ProtectedRoute><RafflesPage /></ProtectedRoute>} />
@@ -47,9 +52,21 @@ function AppShell() {
         <Route path="/admin/financial"    element={<ProtectedRoute><FinancialPage /></ProtectedRoute>} />
         <Route path="/admin/logs"         element={<ProtectedRoute><LogsPage /></ProtectedRoute>} />
         <Route path="/admin/settings"     element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
+        <Route path="/admin"              element={<Navigate to="/admin/dashboard" replace />} />
 
-        <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
-        <Route path="*"      element={<Navigate to="/" replace />} />
+        {/* Tenant Dynamic Routes (e.g. /:slug/admin/dashboard) */}
+        <Route path="/:slug/admin/dashboard"  element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
+        <Route path="/:slug/admin/raffles"    element={<ProtectedRoute><RafflesPage /></ProtectedRoute>} />
+        <Route path="/:slug/admin/operator"   element={<ProtectedRoute><OperatorPage /></ProtectedRoute>} />
+        <Route path="/:slug/admin/crm"        element={<ProtectedRoute><CRMPage /></ProtectedRoute>} />
+        <Route path="/:slug/admin/defaulters" element={<ProtectedRoute><DefaultersPage /></ProtectedRoute>} />
+        <Route path="/:slug/admin/financial"  element={<ProtectedRoute><FinancialPage /></ProtectedRoute>} />
+        <Route path="/:slug/admin/logs"       element={<ProtectedRoute><LogsPage /></ProtectedRoute>} />
+        <Route path="/:slug/admin/settings"   element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
+        <Route path="/:slug/admin"            element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
+
+        {/* Fallback Catch-all */}
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
 
       {/* PWA install prompt */}

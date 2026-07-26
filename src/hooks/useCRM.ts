@@ -1,9 +1,11 @@
 import { useState, useEffect, useCallback } from 'react'
 import { customerService } from '@/services/customerService'
 import { orderService } from '@/services/orderService'
+import { useTenantContext } from '@/context/TenantContext'
 import type { Customer, CreateCustomerPayload, UpdateCustomerPayload } from '@/types'
 
 export function useCRM() {
+  const { tenantId } = useTenantContext()
   const [customers, setCustomers] = useState<Customer[]>([])
   const [loading,   setLoading]   = useState(true)
   const [error,     setError]     = useState<string | null>(null)
@@ -13,14 +15,14 @@ export function useCRM() {
     setLoading(true)
     setError(null)
     try {
-      const data = await customerService.getCRMList()
+      const data = await customerService.getCRMList(tenantId)
       setCustomers(data)
     } catch (e) {
       setError((e as Error).message)
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [tenantId])
 
   useEffect(() => {
     fetchCustomers()

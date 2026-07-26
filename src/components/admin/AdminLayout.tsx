@@ -4,18 +4,18 @@ import { useState, useEffect } from 'react'
 import { Button }              from '@/components/ui/button'
 import { useAuth }             from '@/hooks/useAuth'
 import { useSettingsContext }  from '@/context/SettingsContext'
-import { cn }                  from '@/lib/utils'
+import { useTenantContext }    from '@/context/TenantContext'
+import { cn, getSlugFromPathname } from '@/lib/utils'
 
 const navItems = [
-  { to: '/superadmin/dashboard', label: 'SuperAdmin SaaS', icon: ShieldCheck, accent: false, highlight: true },
-  { to: '/admin/dashboard',   label: 'Dashboard Rifa',   icon: LayoutDashboard, accent: false },
-  { to: '/admin/raffles',     label: 'Rifas',             icon: Ticket,          accent: false },
-  { to: '/admin/operator',    label: 'Modo Operador',     icon: Zap,             accent: false },
-  { to: '/admin/crm',         label: 'Clientes (CRM)',    icon: Users,           accent: false },
-  { to: '/admin/defaulters',  label: 'Inadimplentes',     icon: AlertTriangle,   accent: true  },
-  { to: '/admin/financial',   label: 'Financeiro',        icon: DollarSign,      accent: false },
-  { to: '/admin/logs',        label: 'Logs de Operação',  icon: ClipboardList,   accent: false },
-  { to: '/admin/settings',    label: 'Configurações',     icon: Settings,        accent: false },
+  { path: '/dashboard',   label: 'Dashboard Rifa',   icon: LayoutDashboard, accent: false },
+  { path: '/raffles',     label: 'Rifas',             icon: Ticket,          accent: false },
+  { path: '/operator',    label: 'Modo Operador',     icon: Zap,             accent: false },
+  { path: '/crm',         label: 'Clientes (CRM)',    icon: Users,           accent: false },
+  { path: '/defaulters',  label: 'Inadimplentes',     icon: AlertTriangle,   accent: true  },
+  { path: '/financial',   label: 'Financeiro',        icon: DollarSign,      accent: false },
+  { path: '/logs',        label: 'Logs de Operação',  icon: ClipboardList,   accent: false },
+  { path: '/settings',    label: 'Configurações',     icon: Settings,        accent: false },
 ]
 
 export function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -23,10 +23,15 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   const navigate     = useNavigate()
   const location     = useLocation()
   const { settings } = useSettingsContext()
+  const { tenantSlug, isSuperAdminAccess } = useTenantContext()
   const [menuOpen, setMenuOpen] = useState(false)
 
   const companyName = settings.company_name || 'Rifa Admin'
   const logoUrl     = settings.logo_url     || ''
+
+  // Prefixo de rota síncrono: extrai o slug da URL atual OU usa o tenantSlug do contexto
+  const currentSlug = getSlugFromPathname(location.pathname) || tenantSlug
+  const routePrefix = currentSlug ? `/${currentSlug}/admin` : '/admin'
 
   useEffect(() => { setMenuOpen(false) }, [location.pathname])
 
@@ -60,7 +65,6 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
           {/* ── Brand mark ── */}
           <div className="flex items-center gap-2 min-w-0">
             {logoUrl ? (
-              /* Logo da empresa — qualquer tamanho → 28×28 px com object-contain */
               <img
                 src={logoUrl}
                 alt={companyName}
@@ -68,7 +72,6 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
                 style={{ imageRendering: 'auto' }}
               />
             ) : (
-              /* Fallback: ícone gradiente padrão */
               <div className="w-7 h-7 rounded-lg gradient-accent flex items-center justify-center shadow-button shrink-0">
                 <Ticket className="w-3.5 h-3.5 text-white" />
               </div>
@@ -80,6 +83,12 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
         </div>
 
         <div className="flex items-center gap-2">
+          {isSuperAdminAccess && (
+            <span className="text-xs px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-400 font-medium hidden sm:inline-block">
+              Modo Visualização SuperAdmin
+            </span>
+          )}
+
           <Link
             to="/superadmin/dashboard"
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-primary to-emerald-500 text-white font-bold text-xs shadow-md shadow-primary/20 hover:brightness-110 transition-all shrink-0"
@@ -117,11 +126,20 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
           )}
         >
           <nav className="p-3 space-y-0.5 pt-4">
-            {navItems.map(({ to, label, icon: Icon, accent }) => {
-              const isActive = location.pathname.startsWith(to)
+            <Link
+              to="/superadmin/dashboard"
+              className="flex items-center gap-3 px-3 py-3 md:py-2.5 rounded-xl text-[14px] md:text-[13.5px] font-medium text-emerald-400 hover:bg-emerald-500/10 transition-all duration-150 mb-2 border border-emerald-500/20"
+            >
+              <ShieldCheck className="w-[18px] h-[18px] shrink-0 text-emerald-400" />
+              SuperAdmin SaaS
+            </Link>
+
+            {navItems.map(({ path, label, icon: Icon, accent }) => {
+              const to = `${routePrefix}${path}`
+              const isActive = location.pathname === to || location.pathname.startsWith(`${to}/`)
               return (
                 <Link
-                  key={to}
+                  key={path}
                   to={to}
                   className={cn(
                     'flex items-center gap-3 px-3 py-3 md:py-2.5 rounded-xl',

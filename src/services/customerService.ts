@@ -154,9 +154,9 @@ export const customerService = {
    * Retorna todos os pedidos com pagamento pendente (venda fiada),
    * agrupados por cliente.
    */
-  async getDefaulters(): Promise<Customer[]> {
-    // 1. Busca pedidos fiados (confirmados + payment_pending)
-    const { data: orders, error: ordErr } = await supabase
+  async getDefaulters(tenantId?: string | null): Promise<Customer[]> {
+    // 1. Busca pedidos fiados (confirmados + payment_pending) filtrados por tenant
+    let query = supabase
       .from('orders')
       .select(`
         id,
@@ -174,6 +174,8 @@ export const customerService = {
       .eq('status', 'confirmed')
       .eq('payment_pending', true)
       .order('created_at', { ascending: false })
+    if (tenantId) query = query.eq('tenant_id', tenantId)
+    const { data: orders, error: ordErr } = await query
 
     if (ordErr) throw ordErr
     if (!orders || orders.length === 0) return []
@@ -222,18 +224,20 @@ export const customerService = {
     })) as Customer[]
   },
 
-  async getCRMList(): Promise<Customer[]> {
-    // 1. Busca todos os clientes
-    const { data: customers, error: custErr } = await supabase
+  async getCRMList(tenantId?: string | null): Promise<Customer[]> {
+    // 1. Busca todos os clientes filtrados por tenant
+    let custQuery = supabase
       .from('customers')
       .select('*')
       .order('created_at', { ascending: false })
+    if (tenantId) custQuery = custQuery.eq('tenant_id', tenantId)
 
+    const { data: customers, error: custErr } = await custQuery
     if (custErr) throw custErr
     if (!customers || customers.length === 0) return []
 
-    // 2. Busca todos os pedidos (com tickets e rifa associada)
-    const { data: orders, error: ordErr } = await supabase
+    // 2. Busca todos os pedidos filtrados por tenant
+    let ordQuery = supabase
       .from('orders')
       .select(`
         id,
@@ -247,7 +251,9 @@ export const customerService = {
         raffles(name)
       `)
       .order('created_at', { ascending: false })
+    if (tenantId) ordQuery = ordQuery.eq('tenant_id', tenantId)
 
+    const { data: orders, error: ordErr } = await ordQuery
     if (ordErr) throw ordErr
 
     // 3. Agrupa pedidos por whatsapp normalizado

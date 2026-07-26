@@ -8,6 +8,7 @@ export interface AddLogPayload {
   description: string
   old_value?:  string | null
   new_value?:  string | null
+  tenant_id?:  string | null
 }
 
 export const logService = {
@@ -26,6 +27,7 @@ export const logService = {
           description: payload.description,
           old_value:   payload.old_value ?? null,
           new_value:   payload.new_value ?? null,
+          tenant_id:   payload.tenant_id ?? null,
         })
       if (error) console.warn('[logService] Erro ao gravar log:', error.message)
     } catch (e) {
@@ -41,12 +43,14 @@ export const logService = {
     raffle_id?:   string
     action_type?: LogActionType
     limit?:       number
+    tenant_id?:   string | null
   }): Promise<OperationLog[]> {
     let query = supabase
       .from('raffle_operation_logs')
       .select('*')
       .order('created_at', { ascending: false })
 
+    if (filters?.tenant_id)   query = query.eq('tenant_id', filters.tenant_id)
     if (filters?.raffle_id)   query = query.eq('raffle_id', filters.raffle_id)
     if (filters?.action_type) query = query.eq('action_type', filters.action_type)
     if (filters?.limit)       query = query.limit(filters.limit)

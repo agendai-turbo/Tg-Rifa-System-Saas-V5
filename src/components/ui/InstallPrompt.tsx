@@ -6,6 +6,8 @@
  */
 
 import { useState, useEffect } from 'react'
+import { useLocation } from 'react-router-dom'
+import { useAuth } from '@/hooks/useAuth'
 import { X, Download, Smartphone } from 'lucide-react'
 import { Button } from './button'
 
@@ -37,11 +39,23 @@ function isInStandaloneMode(): boolean {
 }
 
 export function InstallPrompt() {
+  const { user, loading } = useAuth()
+  const location = useLocation()
+
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null)
   const [showIOSHint, setShowIOSHint] = useState(false)
   const [visible, setVisible] = useState(false)
 
+  const isAdminRoute = location.pathname.includes('/admin') || location.pathname.includes('/superadmin')
+
   useEffect(() => {
+    // REGRA 1: Apresentar APENAS para usuário cadastrado/logado na área de dashboard/admin
+    // Não mostrar em páginas públicas (/) ou de rifa pública (/rifa/:id)
+    if (loading || !user || !isAdminRoute) {
+      setVisible(false)
+      return
+    }
+
     // Não mostrar se já está instalado ou foi dispensado recentemente
     if (isInStandaloneMode() || isDismissedRecently()) return
 
@@ -60,7 +74,8 @@ export function InstallPrompt() {
 
     window.addEventListener('beforeinstallprompt', handler)
     return () => window.removeEventListener('beforeinstallprompt', handler)
-  }, [])
+  }, [user, loading, isAdminRoute])
+
 
   const handleInstall = async () => {
     if (!deferredPrompt) return

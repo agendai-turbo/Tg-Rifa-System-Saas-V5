@@ -41,6 +41,8 @@ export interface Raffle {
   /** Soft-delete: data/hora que a rifa foi movida para a lixeira */
   deleted_at: string | null
   created_at: string
+  /** ID do tenant dono desta rifa — isolamento multi-tenant */
+  tenant_id: string | null
 }
 
 // ── Financeiro ────────────────────────────────────────────────
@@ -227,6 +229,15 @@ export interface SaaSTenant {
   plan_expires_at: string | null
   status: SaaSTenantStatus
   created_at: string
+}
+
+export interface CreateSaaSTenantPayload {
+  company_name: string
+  slug: string
+  owner_email: string
+  owner_phone?: string
+  password?: string
+  plan_id?: string
 }
 
 export interface SaaSFinancialEntry {

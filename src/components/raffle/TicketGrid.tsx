@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo } from 'react'
 import { cn } from '@/lib/utils'
 import { QuotaSelector } from './QuotaSelector'
+import { useSettingsContext } from '@/context/SettingsContext'
 import type { Ticket, TicketQuota } from '@/types'
 
 interface TicketGridProps {
@@ -22,6 +23,8 @@ export function TicketGrid({
   onToggle,
   onSelectQuota,
 }: TicketGridProps) {
+  const { settings } = useSettingsContext()
+  const allow50Quota = settings.allow_50_quota ?? true
   /** Número cujo popup de cota está aberto (null = nenhum) */
   const [popupNumber, setPopupNumber] = useState<number | null>(null)
 
@@ -36,16 +39,20 @@ export function TicketGrid({
         return
       }
 
-      // Se onSelectQuota está disponível (modo cota), abre o popup
-      if (onSelectQuota && ticketPrice > 0) {
+      // Se a venda de 50% for permitida, abre o popup de escolha
+      if (allow50Quota && onSelectQuota && ticketPrice > 0) {
         setPopupNumber((prev) => (prev === ticket.number ? null : ticket.number))
         return
       }
 
-      // Fallback: toggle simples (sem popup de cota)
-      onToggle(ticket.number)
+      // Se 50% estiver desativado (allow50Quota = false): seleciona 100% diretamente
+      if (onSelectQuota) {
+        onSelectQuota(ticket.number, 100)
+      } else {
+        onToggle(ticket.number)
+      }
     },
-    [selectedNumbers, onToggle, onSelectQuota, ticketPrice]
+    [selectedNumbers, onToggle, onSelectQuota, ticketPrice, allow50Quota]
   )
 
   const handleQuotaSelect = useCallback(
@@ -188,6 +195,7 @@ export function TicketGrid({
                 number={number}
                 ticketPrice={ticketPrice}
                 isHalfAvailable={isHalfAvailable}
+                allow50Quota={settings.allow_50_quota ?? true}
                 onSelect={(quota) => handleQuotaSelect(number, quota)}
                 onClose={() => setPopupNumber(null)}
               />

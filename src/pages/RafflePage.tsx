@@ -10,6 +10,8 @@ import { TicketLegend } from '@/components/raffle/TicketLegend'
 import { CheckoutForm } from '@/components/raffle/CheckoutForm'
 import { PixModal } from '@/components/raffle/PixModal'
 import { raffleService } from '@/services/raffleService'
+import { analyticsService } from '@/services/analyticsService'
+import { settingsService, type AppSettings } from '@/services/settingsService'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import type { Order, Raffle } from '@/types'
@@ -20,7 +22,16 @@ export function RafflePage() {
   const { tickets, loading: ticketsLoading, selectedNumbers, toggleNumber, clearSelection, quotaMap, setNumberQuota } =
     useTickets(raffle?.id ?? '')
   const { createOrder } = useOrders(raffle?.id)
-  const { settings } = useSettingsContext()
+  const { settings: contextSettings } = useSettingsContext()
+  const [raffleSettings, setRaffleSettings] = useState<AppSettings | null>(null)
+
+  useEffect(() => {
+    if (raffle?.tenant_id) {
+      settingsService.getAll(raffle.tenant_id).then(setRaffleSettings).catch(() => {})
+    }
+  }, [raffle?.tenant_id])
+
+  const settings = raffleSettings || contextSettings
 
   const [pixModal, setPixModal] = useState<{
     open: boolean
@@ -35,6 +46,12 @@ export function RafflePage() {
   const isClosed = Boolean(
     raffle && (raffle.status === 'closed' || raffle.deleted_at !== null)
   )
+
+  useEffect(() => {
+    if (raffle?.id) {
+      analyticsService.trackView('raffle', raffle.tenant_id, raffle.id, raffle.slug)
+    }
+  }, [raffle?.id])
 
   useEffect(() => {
     if (isClosed) {

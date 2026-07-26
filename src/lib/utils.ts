@@ -84,6 +84,22 @@ export function generateRaffleSlug(name: string, date: Date = new Date()): strin
     .replace(/-+/g, '-')                       // hífens duplos → um
     .slice(0, 60)                              // limita comprimento
 
-  const uniqueHash = Math.random().toString(36).substring(2, 6)
-  return `${day}-${month}-${year}-${safeName}-${uniqueHash}`
+  const timestamp = Date.now().toString(36)
+  const uniqueHash = Math.random().toString(36).substring(2, 7)
+  return `${day}-${month}-${year}-${safeName}-${timestamp}-${uniqueHash}`
 }
+
+/**
+ * Extrai o slug do tenant diretamente do caminho da URL (síncrono).
+ * Exemplo: "/tg-rifa/admin/dashboard" → "tg-rifa"
+ */
+export function getSlugFromPathname(pathname: string): string | null {
+  const parts = pathname.split('/').filter(Boolean)
+  const adminIndex = parts.indexOf('admin')
+  if (adminIndex > 0) {
+    const candidate = parts[adminIndex - 1]
+    if (candidate !== 'superadmin') return candidate
+  }
+  return null
+}
+

@@ -1,12 +1,15 @@
 import { supabase } from '@/lib/supabase'
+import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import {
   SaaSPlan,
   CreateSaaSPlanPayload,
   SaaSTenant,
+  CreateSaaSTenantPayload,
   SaaSFinancialEntry,
   SaaSFinancialMetrics,
   SaaSFinancialPeriod
 } from '@/types'
+import { analyticsService, PageViewMetrics } from '@/services/analyticsService'
 
 // Mock de fallback local caso a tabela esteja inicializando ou em ambiente local sem tabela criada
 const LOCAL_STORAGE_PLANS_KEY = 'saas_superadmin_plans_v1'
@@ -54,8 +57,36 @@ const INITIAL_DEFAULT_PLANS: SaaSPlan[] = [
 
 const INITIAL_DEFAULT_TENANTS: SaaSTenant[] = [
   {
-    id: 'tenant-1',
-    user_id: 'user-1',
+    id: 'da18ba2a-0ef4-4efa-bb0c-168f8beda28c',
+    user_id: 'da18ba2a-0ef4-4efa-bb0c-168f8beda28c',
+    slug: 'tg-rifa',
+    company_name: 'TG Rifa Sistem',
+    owner_email: 'mcellobr.adm@gmail.com',
+    owner_phone: '11988887777',
+    plan_id: 'plan-pro',
+    plan: INITIAL_DEFAULT_PLANS[2],
+    plan_started_at: new Date(Date.now() - 10 * 86400000).toISOString(),
+    plan_expires_at: new Date(Date.now() + 20 * 86400000).toISOString(),
+    status: 'active',
+    created_at: new Date(Date.now() - 30 * 86400000).toISOString()
+  },
+  {
+    id: '2aac0967-6181-45b9-acdd-9bbce9053150',
+    user_id: '2aac0967-6181-45b9-acdd-9bbce9053150',
+    slug: 'tg-rifa-sistem',
+    company_name: 'TG Rifa Sistem',
+    owner_email: 'mcellobr.ia@gmail.com',
+    owner_phone: '11988887777',
+    plan_id: 'plan-pro',
+    plan: INITIAL_DEFAULT_PLANS[2],
+    plan_started_at: new Date(Date.now() - 10 * 86400000).toISOString(),
+    plan_expires_at: new Date(Date.now() + 20 * 86400000).toISOString(),
+    status: 'active',
+    created_at: new Date(Date.now() - 30 * 86400000).toISOString()
+  },
+  {
+    id: '22222222-2222-4222-8222-222222222222',
+    user_id: '22222222-2222-4222-8222-222222222222',
     slug: 'rifa-premiada-sp',
     company_name: 'Rifa Premiada SP',
     owner_email: 'contato@rifapremiadasp.com',
@@ -68,8 +99,8 @@ const INITIAL_DEFAULT_TENANTS: SaaSTenant[] = [
     created_at: new Date(Date.now() - 30 * 86400000).toISOString()
   },
   {
-    id: 'tenant-2',
-    user_id: 'user-2',
+    id: '33333333-3333-4333-8333-333333333333',
+    user_id: '33333333-3333-4333-8333-333333333333',
     slug: 'sorte-top',
     company_name: 'Sorte Top Brasil',
     owner_email: 'admin@sortetop.com',
@@ -241,7 +272,7 @@ export const superAdminService = {
     try {
       const { data, error } = await supabase
         .from('tenants')
-        .select('*, plan:plans(*)')
+        .select('*')
         .order('created_at', { ascending: false })
 
       if (!error && data && data.length > 0) {
@@ -258,6 +289,115 @@ export const superAdminService = {
       const p = plans.find(plan => plan.id === t.plan_id) || t.plan
       return { ...t, plan: p }
     })
+  },
+
+  async createTenant(payload: CreateSaaSTenantPayload): Promise<SaaSTenant> {
+    const now = new Date().toISOString()
+    let userId = `user-${Date.now()}`
+
+    // 1. Criar usuário no Supabase Auth usando a Service Role Key (admin)
+    try {
+      const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
+        email: payload.owner_email,
+        password: payload.password || 'senha123',
+        email_confirm: true,
+        user_metadata: { role: 'admin', company_name: payload.company_name, slug: payload.slug }
+      })
+
+      if (!authError && authData.user) {
+        userId = authData.user.id
+      } else {
+        console.warn('Criando tenant no banco diretamente/fallback local:', authError?.message)
+      }
+    } catch (e) {
+      console.warn('Erro ao invocar supabaseAdmin.auth.admin.createUser:', e)
+    }
+
+    const cleanSlug = payload.slug.toLowerCase().replace(/[^a-z0-9-]/g, '-')
+
+    const newTenantRecord: Partial<SaaSTenant> = {
+      user_id: userId,
+      slug: cleanSlug,
+      company_name: payload.company_name,
+      owner_email: payload.owner_email,
+      owner_phone: payload.owner_phone || null,
+      status: 'active',
+      plan_id: payload.plan_id || null
+    }
+
+    let createdTenant: SaaSTenant | null = null
+
+    // 2. Inserir na tabela tenants do Supabase
+    try {
+      const { data, error } = await supabase
+        .from('tenants')
+        .insert([newTenantRecord])
+        .select('*')
+        .single()
+
+      if (!error && data) {
+        createdTenant = data as SaaSTenant
+      }
+    } catch (e) {
+      console.warn('Erro ao inserir tenant no Supabase:', e)
+    }
+
+    // Fallback se não retornou do Supabase: DEVE SER UM UUID VÁLIDO
+    if (!createdTenant) {
+      createdTenant = {
+        id: crypto.randomUUID ? crypto.randomUUID() : '00000000-0000-4000-8000-' + String(Date.now()).padStart(12, '0').slice(-12),
+        user_id: userId,
+        slug: cleanSlug,
+        company_name: payload.company_name,
+        owner_email: payload.owner_email,
+        owner_phone: payload.owner_phone || null,
+        plan_id: payload.plan_id || null,
+        plan_started_at: null,
+        plan_expires_at: null,
+        status: 'active',
+        created_at: now
+      }
+    }
+
+    // 3. Atualizar local storage
+    const currentTenants = getStored<SaaSTenant[]>(LOCAL_STORAGE_TENANTS_KEY, INITIAL_DEFAULT_TENANTS)
+    const updatedTenants = [createdTenant, ...currentTenants]
+    setStored(LOCAL_STORAGE_TENANTS_KEY, updatedTenants)
+
+    // 4. Se houver plano selecionado, faz a atribuição de plano e lança entrada financeira
+    if (payload.plan_id) {
+      try {
+        await this.assignPlanToTenant(createdTenant.id, payload.plan_id)
+      } catch (e) {
+        console.warn('Erro ao vincular plano inicial ao criar tenant:', e)
+      }
+    }
+
+    return createdTenant
+  },
+
+  /**
+   * Exclui permanentemente um tenant (cliente) do sistema e apaga seus dados vinculados.
+   */
+  async deleteTenant(tenantId: string): Promise<void> {
+    try {
+      // 1. Deletar dados associados nas tabelas filhas
+      await supabase.from('tickets').delete().eq('tenant_id', tenantId)
+      await supabase.from('orders').delete().eq('tenant_id', tenantId)
+      await supabase.from('raffles').delete().eq('tenant_id', tenantId)
+      await supabase.from('settings').delete().eq('tenant_id', tenantId)
+
+      // 2. Deletar da tabela tenants
+      const { error } = await supabase.from('tenants').delete().eq('id', tenantId)
+      if (error) console.warn('Erro ao deletar tenant no Supabase:', error.message)
+    } catch (e) {
+      console.warn('Exceção ao deletar tenant no Supabase:', e)
+    }
+
+    // 3. Atualizar local storage
+    const currentTenants = getStored<SaaSTenant[]>(LOCAL_STORAGE_TENANTS_KEY, INITIAL_DEFAULT_TENANTS)
+    const updatedTenants = currentTenants.filter(t => t.id !== tenantId)
+    setStored(LOCAL_STORAGE_TENANTS_KEY, updatedTenants)
   },
 
   async assignPlanToTenant(tenantId: string, planId: string): Promise<{ tenant: SaaSTenant; entry: SaaSFinancialEntry }> {
@@ -483,5 +623,66 @@ export const superAdminService = {
       activeCount,
       averageTicket
     }
+  },
+
+  async getViewsMetrics(): Promise<PageViewMetrics> {
+    return analyticsService.getViewsMetrics()
+  },
+
+  async getTenantByUserId(userId: string, email?: string): Promise<SaaSTenant | null> {
+    try {
+      if (userId) {
+        const { data, error } = await supabase
+          .from('tenants')
+          .select('*')
+          .eq('user_id', userId)
+          .maybeSingle()
+        if (!error && data) return data as SaaSTenant
+      }
+
+      if (email) {
+        const { data, error } = await supabase
+          .from('tenants')
+          .select('*')
+          .eq('owner_email', email)
+          .maybeSingle()
+        if (!error && data) return data as SaaSTenant
+      }
+    } catch (e) {
+      console.warn('Erro ao buscar tenant por user_id no Supabase:', e)
+    }
+
+    try {
+      const allTenants = await this.getTenants()
+      return allTenants.find(t => t.user_id === userId || (email && t.owner_email === email)) || null
+    } catch {
+      return null
+    }
+  },
+
+  async getTenantBySlug(slug: string): Promise<SaaSTenant | null> {
+    if (!slug) return null
+    const cleanSlug = slug.toLowerCase().trim()
+    try {
+      const { data, error } = await supabase
+        .from('tenants')
+        .select('*')
+        .eq('slug', cleanSlug)
+        .maybeSingle()
+      if (!error && data) return data as SaaSTenant
+    } catch (e) {
+      console.warn('Erro ao buscar tenant por slug no Supabase:', e)
+    }
+
+    const allTenants = await this.getTenants()
+    return (
+      allTenants.find(
+        t =>
+          t.slug.toLowerCase() === cleanSlug ||
+          t.slug.toLowerCase().replace(/[^a-z0-9]/g, '-') === cleanSlug ||
+          t.company_name.toLowerCase().replace(/[^a-z0-9]/g, '-') === cleanSlug
+      ) || null
+    )
   }
 }
+

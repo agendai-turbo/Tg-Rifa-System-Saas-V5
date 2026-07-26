@@ -11,7 +11,7 @@ import { Label }               from '@/components/ui/label'
 import {
   Settings, Save, CheckCircle2,
   MessageCircle, QrCode, Trophy,
-  Building2, ImageIcon, LockKeyhole
+  Building2, ImageIcon, LockKeyhole, Percent
 } from 'lucide-react'
 
 export function SettingsPage() {
@@ -36,6 +36,12 @@ export function SettingsPage() {
   const [savingCompany,   setSavingCompany]   = useState(false)
   const [savedCompany,    setSavedCompany]    = useState(false)
   const [companyError,    setCompanyError]    = useState('')
+
+  // ── Regras de Venda & Cotas (50% / 100%) ──────────────────
+  const [allow50Quota, setAllow50Quota] = useState(true)
+  const [savingQuota,  setSavingQuota]  = useState(false)
+  const [savedQuota,   setSavedQuota]   = useState(false)
+  const [quotaError,   setQuotaError]   = useState('')
 
   // ── Logo ─────────────────────────────────────────────────
   const [logoFile,     setLogoFile]     = useState<File | null>(null)
@@ -63,6 +69,7 @@ export function SettingsPage() {
       setWinnerMessage(settings.winner_message)
       setCompanyName(settings.company_name)
       setLogoDisplayUrl(settings.logo_url || null)
+      setAllow50Quota(settings.allow_50_quota ?? true)
       // Reseta seleção de arquivo ao (re)carregar
       setLogoFile(null)
       setRemoveLogo(false)
@@ -113,6 +120,22 @@ export function SettingsPage() {
       setSavedCompany(true); setTimeout(() => setSavedCompany(false), 3000)
     } catch (e) { setCompanyError((e as Error).message) }
     finally { setSavingCompany(false) }
+  }
+
+  const handleToggleQuota50 = async (newValue: boolean) => {
+    setAllow50Quota(newValue)
+    setQuotaError('')
+    setSavingQuota(true)
+    try {
+      await saveSettings({ allow_50_quota: newValue })
+      await refreshSettings()
+      setSavedQuota(true)
+      setTimeout(() => setSavedQuota(false), 3000)
+    } catch (e) {
+      setQuotaError((e as Error).message)
+    } finally {
+      setSavingQuota(false)
+    }
   }
 
   const handleSaveLogo = async () => {
@@ -270,6 +293,61 @@ export function SettingsPage() {
                   )}
                 </Button>
               </>
+            )}
+          </div>
+        </div>
+
+        {/* ══════════════════════════════════════════════════
+            CARD — Regras de Venda & Cotas (50% / 100%)
+        ══════════════════════════════════════════════════ */}
+        <div className="rounded-2xl border border-white/6 bg-card shadow-card overflow-hidden">
+          <div className="p-5 border-b border-white/6">
+            <h2 className="text-base font-semibold text-foreground flex items-center gap-2">
+              <Percent className="w-4 h-4 text-amber-400" />
+              Regras de Venda & Cotas (50% / 100%)
+            </h2>
+            <p className="text-[12px] text-muted-foreground mt-0.5">
+              Defina se a sua plataforma permite a venda de cotas fracionadas de 50%.
+            </p>
+          </div>
+
+          <div className="p-5 space-y-4">
+            <div className="flex items-center justify-between gap-4 p-4 rounded-xl bg-white/[0.02] border border-white/6">
+              <div>
+                <span className="text-[13px] font-bold text-foreground block">
+                  Permitir Venda 50%
+                </span>
+                <span className="text-[11px] text-muted-foreground block mt-0.5">
+                  {allow50Quota
+                    ? 'Selecionado: Permite aos clientes e operadores escolherem entre 50% ou 100% da cota.'
+                    : 'Desmarcado: Vendas restritas exclusivamente a 100% da cota.'}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleToggleQuota50(!allow50Quota)}
+                disabled={savingQuota}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                  allow50Quota ? 'bg-emerald-500' : 'bg-slate-700'
+                }`}
+              >
+                <span
+                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                    allow50Quota ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {quotaError && (
+              <p className="text-[12px] font-medium text-destructive">{quotaError}</p>
+            )}
+
+            {savedQuota && (
+              <p className="text-[12px] font-medium text-emerald-400 flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5" /> Configuração salva com sucesso!
+              </p>
             )}
           </div>
         </div>

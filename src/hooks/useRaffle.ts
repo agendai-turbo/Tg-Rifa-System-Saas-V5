@@ -1,8 +1,10 @@
 import { useState, useEffect, useCallback } from 'react'
 import { raffleService } from '@/services/raffleService'
+import { useTenantContext } from '@/context/TenantContext'
 import type { Raffle } from '@/types'
 
 export function useRaffles() {
+  const { tenantId } = useTenantContext()
   const [raffles, setRaffles] = useState<Raffle[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -11,14 +13,14 @@ export function useRaffles() {
     setLoading(true)
     setError(null)
     try {
-      const data = await raffleService.getAll(forceRefresh)
+      const data = await raffleService.getAll(tenantId, forceRefresh)
       setRaffles(data)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Erro ao carregar rifas')
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [tenantId])
 
   useEffect(() => {
     fetch()
@@ -32,6 +34,7 @@ export function useRaffles() {
  * Carregamento lazy — só busca quando `enabled` for true.
  */
 export function useTrashRaffles(enabled: boolean) {
+  const { tenantId } = useTenantContext()
   const [raffles, setRaffles] = useState<Raffle[]>([])
   const [loading, setLoading] = useState(false)
   const [error,   setError]   = useState<string | null>(null)
@@ -40,14 +43,14 @@ export function useTrashRaffles(enabled: boolean) {
     setLoading(true)
     setError(null)
     try {
-      const data = await raffleService.getTrash()
+      const data = await raffleService.getTrash(tenantId)
       setRaffles(data)
     } catch (e) {
       setError((e as Error).message)
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [tenantId])
 
   useEffect(() => {
     if (enabled) fetch()
@@ -62,6 +65,7 @@ export function useTrashRaffles(enabled: boolean) {
  * `refresh()` força nova busca mesmo que já tenha buscado antes.
  */
 export function useFinishedRaffles(enabled: boolean) {
+  const { tenantId } = useTenantContext()
   const [raffles, setRaffles] = useState<Raffle[]>([])
   const [loading, setLoading] = useState(false)
   const [error,   setError]   = useState<string | null>(null)
@@ -70,14 +74,14 @@ export function useFinishedRaffles(enabled: boolean) {
     setLoading(true)
     setError(null)
     try {
-      const data = await raffleService.getFinished()
+      const data = await raffleService.getFinished(tenantId)
       setRaffles(data)
     } catch (e) {
       setError((e as Error).message)
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [tenantId])
 
   useEffect(() => {
     if (enabled) fetch()
@@ -87,6 +91,7 @@ export function useFinishedRaffles(enabled: boolean) {
 }
 
 export function useRaffle(slugOrId: string) {
+  const { tenantId } = useTenantContext()
   const [raffle, setRaffle] = useState<Raffle | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -95,11 +100,11 @@ export function useRaffle(slugOrId: string) {
     if (!slugOrId) return
     setLoading(true)
     raffleService
-      .getBySlugOrId(slugOrId)
+      .getBySlugOrId(slugOrId, tenantId)
       .then(setRaffle)
       .catch((e) => setError((e as Error).message))
       .finally(() => setLoading(false))
-  }, [slugOrId])
+  }, [slugOrId, tenantId])
 
   return { raffle, loading, error }
 }

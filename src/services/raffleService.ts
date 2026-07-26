@@ -7,8 +7,8 @@ import { logService } from '@/services/logService'
 const BUCKET = 'raffle-images'
 
 export const raffleService = {
-  /** Retorna apenas rifas ativas (status = 'active') */
-  async getAll(forceRefresh = false): Promise<Raffle[]> {
+  /** Retorna apenas rifas ativas (status = 'active') do tenant informado */
+  async getAll(tenantId?: string | null, forceRefresh = false): Promise<Raffle[]> {
     // Headers para forçar refresh em caso de problemas de cache mobile
     const headers: Record<string, string> = {}
     if (forceRefresh) {
@@ -16,28 +16,37 @@ export const raffleService = {
       headers['Pragma'] = 'no-cache'
     }
 
-    const { data, error } = await supabase
+    let query = supabase
       .from('raffles')
       .select('*')
       .eq('status', 'active')
       .is('deleted_at', null)          // Exclui rifas na lixeira
       .order('created_at', { ascending: false })
+
+    if (tenantId) {
+      query = query.eq('tenant_id', tenantId)
+    }
     
+    const { data, error } = await query
     if (error) throw error
     return data ?? []
   },
 
   /** Busca a rifa ativa mais recente por data de criação */
-  async getLatestActive(): Promise<Raffle | null> {
-    const { data, error } = await supabase
+  async getLatestActive(tenantId?: string | null): Promise<Raffle | null> {
+    let query = supabase
       .from('raffles')
       .select('*')
       .eq('status', 'active')
       .is('deleted_at', null)
       .order('created_at', { ascending: false })
       .limit(1)
-      .maybeSingle()
 
+    if (tenantId) {
+      query = query.eq('tenant_id', tenantId)
+    }
+
+    const { data, error } = await query.maybeSingle()
     if (error) throw error
     return data
   },
@@ -46,13 +55,19 @@ export const raffleService = {
    * Rifas encerradas: status = 'closed'
    * (inclui as encerradas manualmente e as retrocompatíveis com draw_numbers)
    */
-  async getFinished(): Promise<Raffle[]> {
-    const { data, error } = await supabase
+  async getFinished(tenantId?: string | null): Promise<Raffle[]> {
+    let query = supabase
       .from('raffles')
       .select('*')
       .eq('status', 'closed')
       .is('deleted_at', null)          // Exclui rifas na lixeira
       .order('closed_at', { ascending: false })
+
+    if (tenantId) {
+      query = query.eq('tenant_id', tenantId)
+    }
+
+    const { data, error } = await query
     if (error) throw error
     return data ?? []
   },
@@ -60,14 +75,20 @@ export const raffleService = {
   /**
    * Busca rifas na lixeira (deleted_at não nulo, dentro dos últimos 30 dias).
    */
-  async getTrash(): Promise<Raffle[]> {
+  async getTrash(tenantId?: string | null): Promise<Raffle[]> {
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
-    const { data, error } = await supabase
+    let query = supabase
       .from('raffles')
       .select('*')
       .not('deleted_at', 'is', null)
       .gte('deleted_at', thirtyDaysAgo)
       .order('deleted_at', { ascending: false })
+
+    if (tenantId) {
+      query = query.eq('tenant_id', tenantId)
+    }
+
+    const { data, error } = await query
     if (error) throw error
     return data ?? []
   },
@@ -178,23 +199,29 @@ export const raffleService = {
    * Busca rifa por slug (URL amigável) ou por id (fallback retrocompatível).
    * Tenta slug primeiro; se não encontrar, tenta pelo id.
    */
-  async getBySlugOrId(slugOrId: string): Promise<Raffle> {
+  async getBySlugOrId(slugOrId: string, tenantId?: string | null): Promise<Raffle> {
     // Tenta pelo slug primeiro
-    const { data: bySlug, error: slugError } = await supabase
+    let querySlug = supabase
       .from('raffles')
       .select('*')
       .eq('slug', slugOrId)
-      .maybeSingle()
+
+    if (tenantId) querySlug = querySlug.eq('tenant_id', tenantId)
+
+    const { data: bySlug, error: slugError } = await querySlug.maybeSingle()
 
     if (slugError) throw slugError
     if (bySlug) return bySlug
 
     // Fallback: busca pelo id (rifas antigas sem slug)
-    const { data: byId, error: idError } = await supabase
+    let queryId = supabase
       .from('raffles')
       .select('*')
       .eq('id', slugOrId)
-      .maybeSingle()
+
+    if (tenantId) queryId = queryId.eq('tenant_id', tenantId)
+
+    const { data: byId, error: idError } = await queryId.maybeSingle()
 
     if (idError) throw idError
     if (byId) return byId
@@ -207,25 +234,31 @@ export const raffleService = {
     
     // CORREÇÃO CRÍTICA: Usa a draw_date da rifa em vez da data atual do sistema
     const raffleDate = new Date(payload.draw_date + 'T00:00:00') // Force local timezone
-    console.log('🔧 Debug raffleService.create - Data da rifa interpretada:', {
-      input: payload.draw_date,
-      interpretedDate: raffleDate.toISOString(),
-      day: raffleDate.getDate(),
-      month: raffleDate.getMonth() + 1,
-      year: raffleDate.getFullYear()
-    })
-    
-    const slug = generateRaffleSlug(payload.name, raffleDate)
+    let slug = generateRaffleSlug(payload.name, raffleDate)
     console.log('🔧 Debug raffleService.create - Slug gerado:', slug)
 
-    const finalPayload = { ...payload, slug }
+    let finalPayload = { ...payload, slug }
     console.log('🔧 Debug raffleService.create - Payload final para Supabase:', finalPayload)
 
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('raffles')
       .insert(finalPayload)
       .select()
       .single()
+
+    // Retry automático se houver colisão de slug (HTTP 409 / Code 23505)
+    if (error && (error.code === '23505' || (error as any).status === 409 || error.message?.includes('duplicate key'))) {
+      console.warn('⚠️ Conflito de slug detectado. Gerando slug alternativo único...')
+      slug = generateRaffleSlug(payload.name, raffleDate) + '-' + Math.random().toString(36).substring(2, 6)
+      finalPayload = { ...payload, slug }
+      const retryResult = await supabase
+        .from('raffles')
+        .insert(finalPayload)
+        .select()
+        .single()
+      data = retryResult.data
+      error = retryResult.error
+    }
 
     if (error) throw error
     
@@ -237,6 +270,7 @@ export const raffleService = {
       raffle_name: data.name,
       action_type: 'created',
       description: `Rifa "${data.name}" criada com ${data.total_numbers} números a ${formatCurrency(data.ticket_price)}`,
+      tenant_id:   data.tenant_id ?? payload.tenant_id,
     })
 
     return data

@@ -5,6 +5,7 @@ import { Label }         from '@/components/ui/label'
 import { ImageUploader } from '@/components/admin/ImageUploader'
 import { raffleService } from '@/services/raffleService'
 import { ticketService } from '@/services/ticketService'
+import { useTenantContext } from '@/context/TenantContext'
 import { PlusCircle, Calendar, Info, Zap }    from 'lucide-react'
 import type { DrawType } from '@/types'
 
@@ -13,6 +14,7 @@ interface CreateRaffleFormProps {
 }
 
 export function CreateRaffleForm({ onCreated }: CreateRaffleFormProps) {
+  const { tenantId } = useTenantContext()
   const [name,         setName]         = useState('')
   const [prize,        setPrize]        = useState('')
   const [prizeValue,   setPrizeValue]   = useState('')
@@ -40,6 +42,9 @@ export function CreateRaffleForm({ onCreated }: CreateRaffleFormProps) {
     if (drawType === 'fixed_date' && !drawDate) {
       return setError('Selecione a data do sorteio ou escolha o modo automático.')
     }
+    if (!tenantId) {
+      return setError('Nenhum tenant ativo encontrado. Por favor, acesse através de uma tenance no SuperAdmin Dashboard.')
+    }
 
     const total = parseInt(totalNumbers)
     if (isNaN(total) || total < 1 || total > 10000) {
@@ -49,7 +54,7 @@ export function CreateRaffleForm({ onCreated }: CreateRaffleFormProps) {
     setLoading(true)
     try {
       console.log('🔍 Debug - Dados do formulário:', {
-        name, prize, prizeValue, ticketPrice, totalNumbers, drawDate, drawType,
+        name, prize, prizeValue, ticketPrice, totalNumbers, drawDate, drawType, tenantId
       })
 
       // Para "sold_out", usamos uma data sentinel de 9999-12-31 (nunca expira)
@@ -68,6 +73,7 @@ export function CreateRaffleForm({ onCreated }: CreateRaffleFormProps) {
         status:        'active' as const,
         closed_at:     null,
         deleted_at:    null,
+        tenant_id:     tenantId,
       }
 
       console.log('📤 Debug - Payload enviado para raffleService.create:', rafflePayload)
@@ -82,8 +88,8 @@ export function CreateRaffleForm({ onCreated }: CreateRaffleFormProps) {
         await raffleService.update(raffle.id, { image_url: imageUrl })
       }
 
-      // 3. Gera os tickets
-      await ticketService.generateTickets(raffle.id, total)
+      // 3. Gera os tickets com o tenant_id da tenance
+      await ticketService.generateTickets(raffle.id, total, tenantId)
 
       // Reset do formulário
       setName(''); setPrize(''); setPrizeValue(''); setTicketPrice('')
@@ -93,8 +99,8 @@ export function CreateRaffleForm({ onCreated }: CreateRaffleFormProps) {
       await new Promise(resolve => setTimeout(resolve, 1000))
 
       onCreated()
-    } catch (e) {
-      const errorMessage = e instanceof Error ? e.message : 'Erro desconhecido ao criar rifa'
+    } catch (e: any) {
+      const errorMessage = e?.message || e?.details || (typeof e === 'string' ? e : 'Erro ao salvar a rifa no banco de dados.')
       console.error('Erro ao criar rifa:', e)
       setError(errorMessage)
     } finally {

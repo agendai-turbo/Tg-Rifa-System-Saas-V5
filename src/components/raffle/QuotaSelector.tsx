@@ -16,12 +16,29 @@ interface QuotaSelectorProps {
   number: number
   ticketPrice: number
   isHalfAvailable?: boolean
+  allow50Quota?: boolean
   onSelect: (quota: TicketQuota) => void
   onClose: () => void
 }
 
-export function QuotaSelector({ number, ticketPrice, isHalfAvailable = false, onSelect, onClose }: QuotaSelectorProps) {
+export function QuotaSelector({
+  number,
+  ticketPrice,
+  isHalfAvailable = false,
+  allow50Quota = true,
+  onSelect,
+  onClose
+}: QuotaSelectorProps) {
   const containerRef = useRef<HTMLDivElement>(null)
+
+  // Se a venda de 50% estiver desativada pelo Admin da Tenance, seleciona 100% diretamente
+  useEffect(() => {
+    if (!allow50Quota) {
+      onSelect(100)
+    }
+  }, [allow50Quota, onSelect])
+
+  if (!allow50Quota) return null
 
   // Posicionamento inteligente - ajusta automaticamente para ficar sempre visível
   useEffect(() => {
@@ -165,22 +182,24 @@ export function QuotaSelector({ number, ticketPrice, isHalfAvailable = false, on
           </button>
         )}
 
-        <button
-          onClick={() => onSelect(50)}
-          className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl
-                     bg-[#F5B92F]/10 border border-[#F5B92F]/25 text-[#F5B92F]
-                     hover:bg-[#F5B92F]/20 hover:border-[#F5B92F]/45
-                     transition-all duration-150 text-left group"
-          aria-label={`Comprar 50% da cota por ${formatCurrency(price50)}`}
-        >
-          <div>
-            <p className="text-[12px] font-bold leading-tight">50% da Cota</p>
-            <p className="text-[10px] text-[#F5B92F]/70 leading-tight">Meia cota</p>
-          </div>
-          <span className="text-[13px] font-bold shrink-0">
-            {formatCurrency(price50)}
-          </span>
-        </button>
+        {allow50Quota && (
+          <button
+            onClick={() => onSelect(50)}
+            className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl
+                       bg-[#F5B92F]/10 border border-[#F5B92F]/25 text-[#F5B92F]
+                       hover:bg-[#F5B92F]/20 hover:border-[#F5B92F]/45
+                       transition-all duration-150 text-left group"
+            aria-label={`Comprar 50% da cota por ${formatCurrency(price50)}`}
+          >
+            <div>
+              <p className="text-[12px] font-bold leading-tight">50% da Cota</p>
+              <p className="text-[10px] text-[#F5B92F]/70 leading-tight">Meia cota</p>
+            </div>
+            <span className="text-[13px] font-bold shrink-0">
+              {formatCurrency(price50)}
+            </span>
+          </button>
+        )}
       </div>
     </div>
   )

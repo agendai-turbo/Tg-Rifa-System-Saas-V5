@@ -3,6 +3,7 @@ import {
   useState, useCallback, type ReactNode,
 } from 'react'
 import { settingsService, type AppSettings } from '@/services/settingsService'
+import { useTenantContext } from '@/context/TenantContext'
 
 interface SettingsContextValue {
   settings:      AppSettings
@@ -17,6 +18,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   winner_message:  '',
   company_name:    'Rifa Online',
   logo_url:        '',
+  allow_50_quota:  true,
 }
 
 const SettingsContext = createContext<SettingsContextValue>({
@@ -26,17 +28,18 @@ const SettingsContext = createContext<SettingsContextValue>({
 })
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
+  const { tenantId } = useTenantContext()
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
   const [loading, setLoading]   = useState(true)
 
   const refreshSettings = useCallback(async () => {
     try {
-      const data = await settingsService.getAll()
+      const data = await settingsService.getAll(tenantId)
       setSettings(data)
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [tenantId])
 
   useEffect(() => {
     refreshSettings()
