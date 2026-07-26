@@ -1,7 +1,6 @@
-git init
 git add .
-git commit -m "feat: corrigindo constraint raffles_slug_unique gerando slug unico"
+git commit -m "fix: ajuste de rotas admin/superadmin, escopo PWA e slug exclusivo de cartela (V3)"
 git branch -M main
-git remote add origin https://github.com/agendai-turbo/rifa-semifinal-falta-cancelar-bilhete.git
-git remote set-url origin https://github.com/agendai-turbo/rifa-semifinal-falta-cancelar-bilhete.git
-git push -u origin main
+git remote add saas_v3 https://github.com/agendai-turbo/Tg-Rifa-System-Saas-V3.git 2>nul || git remote set-url saas_v3 https://github.com/agendai-turbo/Tg-Rifa-System-Saas-V3.git
+git push -u saas_v3 main
+
