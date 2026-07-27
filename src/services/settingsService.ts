@@ -7,6 +7,7 @@ export interface AppSettings {
   company_name:    string   // nome da empresa exibido em toda a UI
   logo_url:        string   // URL pública da logo (PNG) no Storage
   allow_50_quota:  boolean  // permite a venda de cotas de 50%
+  theme_color:     string   // ID do tema de cores ativo (ex: 'orange', 'violet', 'blue'...)
 }
 
 const DEFAULTS: AppSettings = {
@@ -14,9 +15,10 @@ const DEFAULTS: AppSettings = {
   whatsapp_number: '5511999999999',
   winner_message:
     'Parabéns! 🎉 Você foi o vencedor da ação {raffle_name}! Entre em contato para retirar seu prêmio.',
-  company_name: 'Rifa Online',
-  logo_url:     '',
-  allow_50_quota: true,
+  company_name:    'Rifa Online',
+  logo_url:        '',
+  allow_50_quota:  true,
+  theme_color:     'orange',
 }
 
 // Bucket exclusivo para logo e ativos de marca
@@ -74,6 +76,7 @@ export const settingsService = {
           company_name:    map['company_name']    ?? DEFAULTS.company_name,
           logo_url:        map['logo_url']        ?? DEFAULTS.logo_url,
           allow_50_quota:  map['allow_50_quota']  !== undefined ? map['allow_50_quota'] === 'true' : DEFAULTS.allow_50_quota,
+          theme_color:     map['theme_color']     ?? DEFAULTS.theme_color,
         }
         saveLocalTenantSettings(tenantId, loadedSettings)
         return loadedSettings
@@ -99,6 +102,7 @@ export const settingsService = {
             company_name:    map['company_name']    ?? DEFAULTS.company_name,
             logo_url:        map['logo_url']        ?? DEFAULTS.logo_url,
             allow_50_quota:  map['allow_50_quota']  !== undefined ? map['allow_50_quota'] === 'true' : DEFAULTS.allow_50_quota,
+            theme_color:     map['theme_color']     ?? DEFAULTS.theme_color,
           }
           saveLocalTenantSettings(tenantId, loadedSettings)
           return loadedSettings

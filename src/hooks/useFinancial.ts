@@ -7,6 +7,7 @@
  */
 import { useState, useEffect, useCallback } from 'react'
 import { financialService } from '@/services/financialService'
+import { useTenantContext } from '@/context/TenantContext'
 import type { RaffleFinancialSummary, PeriodFinancialSummary } from '@/types'
 
 // ─── por ação ─────────────────────────────────────────────────────────────────
@@ -40,6 +41,7 @@ export function useRaffleFinancial(raffleId: string | null) {
 // ─── por período customizado ───────────────────────────────────────────────────
 
 export function usePeriodFinancial(startDate: Date | null, endDate: Date | null) {
+  const { tenantId } = useTenantContext()
   const [data,    setData]    = useState<PeriodFinancialSummary | null>(null)
   const [loading, setLoading] = useState(false)
   const [error,   setError]   = useState<string | null>(null)
@@ -49,14 +51,14 @@ export function usePeriodFinancial(startDate: Date | null, endDate: Date | null)
     setLoading(true)
     setError(null)
     try {
-      const result = await financialService.getPeriodFinancial(startDate, endDate)
+      const result = await financialService.getPeriodFinancial(startDate, endDate, tenantId)
       setData(result)
     } catch (e) {
       setError((e as Error).message)
     } finally {
       setLoading(false)
     }
-  }, [startDate, endDate])
+  }, [startDate, endDate, tenantId])
 
   useEffect(() => {
     fetch()
@@ -74,6 +76,7 @@ export interface DashboardFinancial {
 }
 
 export function useDashboardFinancial() {
+  const { tenantId } = useTenantContext()
   const [data,    setData]    = useState<DashboardFinancial>({ today: null, thisWeek: null, thisMonth: null })
   const [loading, setLoading] = useState(true)
   const [error,   setError]   = useState<string | null>(null)
@@ -83,9 +86,9 @@ export function useDashboardFinancial() {
     setError(null)
     try {
       const [today, thisWeek, thisMonth] = await Promise.all([
-        financialService.getToday(),
-        financialService.getThisWeek(),
-        financialService.getThisMonth(),
+        financialService.getToday(tenantId),
+        financialService.getThisWeek(tenantId),
+        financialService.getThisMonth(tenantId),
       ])
       setData({ today, thisWeek, thisMonth })
     } catch (e) {
@@ -93,7 +96,7 @@ export function useDashboardFinancial() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [tenantId])
 
   useEffect(() => {
     fetch()

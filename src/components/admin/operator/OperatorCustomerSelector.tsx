@@ -13,6 +13,7 @@ import { Button }   from '@/components/ui/button'
 import { Input }    from '@/components/ui/input'
 import { Label }    from '@/components/ui/label'
 import { Badge }    from '@/components/ui/badge'
+import { useTenantContext } from '@/context/TenantContext'
 import { customerService } from '@/services/customerService'
 import type { Customer } from '@/types'
 
@@ -31,6 +32,7 @@ export function OperatorCustomerSelector({
   loading,
   error,
 }: OperatorCustomerSelectorProps) {
+  const { tenantId } = useTenantContext()
   const [customers,   setCustomers]   = useState<Customer[]>([])
   const [loadingList, setLoadingList] = useState(true)
   const [search,      setSearch]      = useState('')
@@ -42,14 +44,14 @@ export function OperatorCustomerSelector({
   const [newNotes,    setNewNotes]    = useState('')
   const [formError,   setFormError]   = useState('')
 
-  // Carrega lista de clientes
+  // Carrega lista de clientes filtrada pelo tenant
   useEffect(() => {
     setLoadingList(true)
-    customerService.getAll()
+    customerService.getAll(tenantId)
       .then(setCustomers)
       .catch(() => {/* silent: usuário pode criar na hora */})
       .finally(() => setLoadingList(false))
-  }, [])
+  }, [tenantId])
 
   const filtered = useMemo(() => {
     if (!search.trim()) return customers

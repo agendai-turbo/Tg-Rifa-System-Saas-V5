@@ -68,6 +68,8 @@ export default {
           foreground: 'hsl(var(--card-foreground))',
         },
         sidebar: 'hsl(var(--sidebar))',
+        warning: 'hsl(var(--warning))',
+        success: 'hsl(var(--success))',
       },
       borderRadius: {
         lg:  'var(--radius)',
@@ -77,10 +79,10 @@ export default {
         '2xl': 'calc(var(--radius) + 8px)',
       },
       boxShadow: {
-        card:       '0 4px 24px rgba(0,0,0,0.35)',
+        card:         '0 4px 24px rgba(0,0,0,0.35)',
         'card-hover': '0 8px 32px rgba(0,0,0,0.45)',
-        accent:     '0 8px 28px rgba(245,88,28,0.35)',
-        button:     '0 2px 10px rgba(245,88,28,0.30)',
+        accent:       '0 8px 28px var(--theme-shadow)',
+        button:       '0 2px 10px var(--theme-shadow)',
       },
       /* Altura dinâmica do viewport (mobile browsers) */
       height: {

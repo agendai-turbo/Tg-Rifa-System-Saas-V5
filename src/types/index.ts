@@ -97,6 +97,7 @@ export interface Ticket {
 
 export interface Order {
   id: string
+  tenant_id?: string | null
   customer_name: string
   customer_whatsapp: string
   raffle_id: string
@@ -111,6 +112,7 @@ export interface Order {
 }
 
 export interface CreateOrderPayload {
+  tenant_id?: string | null
   customer_name: string
   customer_whatsapp: string
   raffle_id: string
@@ -132,6 +134,7 @@ export interface Customer {
   notes: string | null       // ← observações do operador
   created_at: string
   updated_at: string
+  tenant_id?: string | null
   // joined fields
   orders?: CustomerOrder[]
 }
@@ -154,6 +157,7 @@ export interface CreateCustomerPayload {
   name: string
   whatsapp: string
   notes?: string
+  tenant_id?: string | null
 }
 
 export interface UpdateCustomerPayload {

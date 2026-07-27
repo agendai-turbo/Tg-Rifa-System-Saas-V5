@@ -7,9 +7,12 @@
   "display": "standalone",
   "orientation": "portrait-primary",
   "background_color": "#0B0B0C",
-  "theme_color": "#F5581C",
+  "theme_color": "#0B0B0C",
   "lang": "pt-BR",
-  "categories": ["entertainment", "shopping"],
+  "categories": [
+    "entertainment",
+    "shopping"
+  ],
   "icons": [
     {
       "src": "/icons/icon-72x72.png",
@@ -67,7 +70,12 @@
       "short_name": "Admin",
       "description": "Acesse o painel administrativo",
       "url": "/admin/dashboard",
-      "icons": [{ "src": "/icons/icon-192x192.png", "sizes": "192x192" }]
+      "icons": [
+        {
+          "src": "/icons/icon-192x192.png",
+          "sizes": "192x192"
+        }
+      ]
     }
   ]
 }

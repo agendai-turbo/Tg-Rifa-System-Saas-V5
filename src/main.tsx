@@ -5,7 +5,12 @@ import { registerSW } from 'virtual:pwa-register'
 import App from './App'
 import { TenantProvider } from './context/TenantContext'
 import { SettingsProvider } from './context/SettingsContext'
+import { initThemeFromStorage } from './hooks/useTheme'
 import './index.css'
+
+// ── Aplica o tema salvo ANTES do primeiro render do React ───────────────────
+// Evita o "flash laranja" enquanto o Supabase carrega as settings.
+initThemeFromStorage()
 
 // ── Registro do Service Worker PWA ──────────────────────────────────────────
 // autoUpdate: o SW atualiza silenciosamente em background;

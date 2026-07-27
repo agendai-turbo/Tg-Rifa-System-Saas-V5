@@ -8,6 +8,7 @@ import { useOrders } from '@/hooks/useOrders'
 import { useRaffles } from '@/hooks/useRaffle'
 import { useDashboardFinancial, usePeriodFinancial } from '@/hooks/useFinancial'
 import { useTenantContext } from '@/context/TenantContext'
+import { useAuth } from '@/hooks/useAuth'
 import { analyticsService } from '@/services/analyticsService'
 import { Button } from '@/components/ui/button'
 import { Input }  from '@/components/ui/input'
@@ -28,7 +29,10 @@ const filters: { value: OrderStatus | 'all'; label: string }[] = [
 ]
 
 export function DashboardPage() {
-  const { tenantId, tenant } = useTenantContext()
+  const { user } = useAuth()
+  const { tenantId, tenant, isSuperAdminAccess } = useTenantContext()
+  const isSuperAdmin = (user as any)?.app_metadata?.role === 'super_admin' || isSuperAdminAccess
+
   const { raffles } = useRaffles()
   const navigate = useNavigate()
   const [selectedRaffleId, setSelectedRaffleId] = useState<string>('')
@@ -85,32 +89,34 @@ export function DashboardPage() {
       <div className="space-y-6">
 
         {/* ── Banner SuperAdmin SaaS ── */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 rounded-2xl bg-gradient-to-r from-[#131926] via-[#1A2338] to-[#131926] border border-emerald-500/30 shadow-lg">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-5 h-5 text-emerald-400" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-extrabold text-white text-sm">Painel Master SuperAdmin SaaS</span>
-                <span className="px-2 py-0.5 text-[9px] uppercase font-bold tracking-wider rounded-md bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                  Planos & Financeiro
-                </span>
+        {isSuperAdmin && (
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-4 rounded-2xl bg-gradient-to-r from-[#131926] via-[#1A2338] to-[#131926] border border-emerald-500/30 shadow-lg">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-5 h-5 text-emerald-400" />
               </div>
-              <p className="text-xs text-muted-foreground">
-                Gerencie Planos (ex: FreeTest 15 dias), Controle Financeiro SaaS com Gráficos e Clientes Ativos.
-              </p>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="font-extrabold text-white text-sm">Painel Master SuperAdmin SaaS</span>
+                  <span className="px-2 py-0.5 text-[9px] uppercase font-bold tracking-wider rounded-md bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                    Planos & Financeiro
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Gerencie Planos (ex: FreeTest 15 dias), Controle Financeiro SaaS com Gráficos e Clientes Ativos.
+                </p>
+              </div>
             </div>
-          </div>
 
-          <Button
-            onClick={() => navigate('/superadmin/dashboard')}
-            className="bg-gradient-to-r from-primary to-emerald-500 hover:from-primary/90 hover:to-emerald-600 text-white font-bold text-xs px-4 h-9 rounded-xl shadow-md flex items-center gap-1.5 shrink-0"
-          >
-            Acessar SuperAdmin
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Button>
-        </div>
+            <Button
+              onClick={() => navigate('/superadmin/dashboard')}
+              className="bg-gradient-to-r from-primary to-emerald-500 hover:from-primary/90 hover:to-emerald-600 text-white font-bold text-xs px-4 h-9 rounded-xl shadow-md flex items-center gap-1.5 shrink-0"
+            >
+              Acessar SuperAdmin
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Button>
+          </div>
+        )}
 
         {/* ── Seção de Sorteio ── */}
         {raffles.length > 0 && (
@@ -192,8 +198,8 @@ export function DashboardPage() {
           <StatCard
             label="Pendentes"
             value={countByStatus('pending')}
-            color="text-[#F5B92F]"
-            bg="bg-[#F5B92F]/8 border border-[#F5B92F]/15"
+            color="text-warning"
+            bg="bg-warning/8 border border-warning/15"
           />
           <StatCard
             label="Confirmados"

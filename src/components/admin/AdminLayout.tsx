@@ -5,6 +5,7 @@ import { Button }              from '@/components/ui/button'
 import { useAuth }             from '@/hooks/useAuth'
 import { useSettingsContext }  from '@/context/SettingsContext'
 import { useTenantContext }    from '@/context/TenantContext'
+import { useTheme }            from '@/hooks/useTheme'
 import { cn, getSlugFromPathname } from '@/lib/utils'
 
 const navItems = [
@@ -19,12 +20,17 @@ const navItems = [
 ]
 
 export function AdminLayout({ children }: { children: React.ReactNode }) {
-  const { signOut }  = useAuth()
+  const { user, signOut } = useAuth()
   const navigate     = useNavigate()
   const location     = useLocation()
   const { settings } = useSettingsContext()
   const { tenantSlug, isSuperAdminAccess } = useTenantContext()
   const [menuOpen, setMenuOpen] = useState(false)
+
+  const isSuperAdmin = (user as any)?.app_metadata?.role === 'super_admin' || isSuperAdminAccess
+
+  // Aplica o tema de cores do tenant nas CSS variables globais
+  useTheme()
 
   const companyName = settings.company_name || 'Rifa Admin'
   const logoUrl     = settings.logo_url     || ''
@@ -89,13 +95,15 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
             </span>
           )}
 
-          <Link
-            to="/superadmin/dashboard"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-primary to-emerald-500 text-white font-bold text-xs shadow-md shadow-primary/20 hover:brightness-110 transition-all shrink-0"
-          >
-            <ShieldCheck className="w-4 h-4" />
-            <span>SuperAdmin SaaS</span>
-          </Link>
+          {isSuperAdmin && (
+            <Link
+              to="/superadmin/dashboard"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-primary to-emerald-500 text-white font-bold text-xs shadow-md shadow-primary/20 hover:brightness-110 transition-all shrink-0"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              <span>SuperAdmin SaaS</span>
+            </Link>
+          )}
 
           <Button
             variant="ghost"
@@ -126,13 +134,15 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
           )}
         >
           <nav className="p-3 space-y-0.5 pt-4">
-            <Link
-              to="/superadmin/dashboard"
-              className="flex items-center gap-3 px-3 py-3 md:py-2.5 rounded-xl text-[14px] md:text-[13.5px] font-medium text-emerald-400 hover:bg-emerald-500/10 transition-all duration-150 mb-2 border border-emerald-500/20"
-            >
-              <ShieldCheck className="w-[18px] h-[18px] shrink-0 text-emerald-400" />
-              SuperAdmin SaaS
-            </Link>
+            {isSuperAdmin && (
+              <Link
+                to="/superadmin/dashboard"
+                className="flex items-center gap-3 px-3 py-3 md:py-2.5 rounded-xl text-[14px] md:text-[13.5px] font-medium text-emerald-400 hover:bg-emerald-500/10 transition-all duration-150 mb-2 border border-emerald-500/20"
+              >
+                <ShieldCheck className="w-[18px] h-[18px] shrink-0 text-emerald-400" />
+                SuperAdmin SaaS
+              </Link>
+            )}
 
             {navItems.map(({ path, label, icon: Icon, accent }) => {
               const to = `${routePrefix}${path}`

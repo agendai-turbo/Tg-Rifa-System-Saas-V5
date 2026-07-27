@@ -19,6 +19,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   company_name:    'Rifa Online',
   logo_url:        '',
   allow_50_quota:  true,
+  theme_color:     'orange',
 }
 
 const SettingsContext = createContext<SettingsContextValue>({

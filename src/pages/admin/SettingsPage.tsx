@@ -8,10 +8,11 @@ import { useAuth }             from '@/hooks/useAuth'
 import { Button }              from '@/components/ui/button'
 import { Input }               from '@/components/ui/input'
 import { Label }               from '@/components/ui/label'
+import { THEMES, applyTheme, getThemeById } from '@/hooks/useTheme'
 import {
   Settings, Save, CheckCircle2,
   MessageCircle, QrCode, Trophy,
-  Building2, ImageIcon, LockKeyhole, Percent
+  Building2, ImageIcon, LockKeyhole, Percent, Palette
 } from 'lucide-react'
 
 export function SettingsPage() {
@@ -43,6 +44,11 @@ export function SettingsPage() {
   const [savedQuota,   setSavedQuota]   = useState(false)
   const [quotaError,   setQuotaError]   = useState('')
 
+  // ── Tema de Cores ────────────────────────────────────────────
+  const [themeColor,    setThemeColor]    = useState('orange')
+  const [savingTheme,   setSavingTheme]   = useState(false)
+  const [savedTheme,    setSavedTheme]    = useState(false)
+
   // ── Logo ─────────────────────────────────────────────────
   const [logoFile,     setLogoFile]     = useState<File | null>(null)
   const [removeLogo,   setRemoveLogo]   = useState(false)
@@ -70,6 +76,7 @@ export function SettingsPage() {
       setCompanyName(settings.company_name)
       setLogoDisplayUrl(settings.logo_url || null)
       setAllow50Quota(settings.allow_50_quota ?? true)
+      setThemeColor(settings.theme_color || 'orange')
       // Reseta seleção de arquivo ao (re)carregar
       setLogoFile(null)
       setRemoveLogo(false)
@@ -83,6 +90,20 @@ export function SettingsPage() {
   }, [user])
 
   // ── Handlers ─────────────────────────────────────────────
+
+  const handleSelectTheme = async (id: string) => {
+    setThemeColor(id)
+    // Aplica preview instantâneo antes de salvar
+    applyTheme(getThemeById(id))
+    setSavingTheme(true)
+    try {
+      await saveSettings({ theme_color: id })
+      await refreshSettings()
+      setSavedTheme(true)
+      setTimeout(() => setSavedTheme(false), 3000)
+    } catch { /* silencioso */ }
+    finally { setSavingTheme(false) }
+  }
 
   const handleSavePayment = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -215,6 +236,95 @@ export function SettingsPage() {
           <Settings className="w-5 h-5 md:w-6 md:h-6 text-primary" strokeWidth={1.75} />
           Configurações
         </h1>
+
+        {/* ══════════════════════════════════════════════════
+            CARD — Tema de Cores
+        ══════════════════════════════════════════════════ */}
+        <div className="rounded-2xl border border-white/6 bg-card shadow-card overflow-hidden">
+          <div className="p-5 border-b border-white/6">
+            <h2 className="text-[15px] font-semibold text-foreground flex items-center gap-2">
+              <Palette className="w-4 h-4 text-primary" strokeWidth={1.75} />
+              Tema de Cores
+            </h2>
+            <p className="text-[12px] text-muted-foreground mt-1">
+              Escolha a cor de destaque do painel administrativo. A mudança é aplicada imediatamente e salva automaticamente.
+            </p>
+          </div>
+
+          <div className="p-5 space-y-4">
+            {/* Grade de 7 temas */}
+            <div className="grid grid-cols-4 sm:grid-cols-7 gap-2.5">
+              {THEMES.map((theme) => {
+                const isActive = themeColor === theme.id
+                return (
+                  <button
+                    key={theme.id}
+                    type="button"
+                    title={theme.name}
+                    onClick={() => handleSelectTheme(theme.id)}
+                    disabled={savingTheme}
+                    className={[
+                      'group relative flex flex-col items-center gap-1.5 p-2 rounded-xl border transition-all duration-200',
+                      'focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40',
+                      isActive
+                        ? 'border-white/30 bg-white/8 scale-105 shadow-lg'
+                        : 'border-white/6 bg-white/2 hover:bg-white/6 hover:border-white/15',
+                    ].join(' ')}
+                  >
+                    {/* Bolinha de cor */}
+                    <span
+                      className="w-8 h-8 rounded-full shadow-md transition-transform duration-200 group-hover:scale-110 flex items-center justify-center"
+                      style={{ background: `linear-gradient(135deg, ${theme.gradientFrom} 0%, ${theme.gradientTo} 100%)` }}
+                    >
+                      {isActive && (
+                        <svg className="w-4 h-4 text-white drop-shadow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M20 6L9 17l-5-5" />
+                        </svg>
+                      )}
+                    </span>
+                    {/* Nome */}
+                    <span className={[
+                      'text-[10px] font-medium leading-tight text-center transition-colors',
+                      isActive ? 'text-foreground' : 'text-muted-foreground',
+                    ].join(' ')}>
+                      {theme.name}
+                    </span>
+                    {/* Anel de ativo */}
+                    {isActive && (
+                      <span
+                        className="absolute inset-0 rounded-xl pointer-events-none"
+                        style={{ boxShadow: `0 0 0 2px ${theme.preview}88` }}
+                      />
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+
+            {/* Preview da cor ativa */}
+            <div className="rounded-xl bg-white/[0.025] border border-white/6 p-3 flex items-center gap-3">
+              <span
+                className="w-5 h-5 rounded-full shrink-0 shadow"
+                style={{ background: `linear-gradient(135deg, ${getThemeById(themeColor).gradientFrom}, ${getThemeById(themeColor).gradientTo})` }}
+              />
+              <div>
+                <p className="text-[12px] font-semibold text-foreground">
+                  {getThemeById(themeColor).name}
+                  {themeColor === 'orange' && <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded-md bg-primary/15 text-primary font-medium">Padrão</span>}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  Cor aplicada em botões, ícones e destaques do painel
+                </p>
+              </div>
+              {savedTheme && (
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 ml-auto shrink-0" strokeWidth={2} />
+              )}
+              {savingTheme && (
+                <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin ml-auto shrink-0" />
+              )}
+            </div>
+          </div>
+        </div>
 
         {/* ══════════════════════════════════════════════════
             CARD 1 — Logo da Empresa

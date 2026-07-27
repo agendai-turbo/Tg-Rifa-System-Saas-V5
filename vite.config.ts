@@ -18,7 +18,7 @@ export default defineConfig({
         display: 'standalone',
         orientation: 'portrait-primary',
         background_color: '#0B0B0C',
-        theme_color: '#F5581C',
+        theme_color: '#0B0B0C',  // Neutro — sobrescrito dinamicamente pelo useTheme via meta tag
         lang: 'pt-BR',
         categories: ['business', 'utilities'],
         icons: [

@@ -316,6 +316,7 @@ export const superAdminService = {
     const cleanSlug = payload.slug.toLowerCase().replace(/[^a-z0-9-]/g, '-')
 
     const newTenantRecord: Partial<SaaSTenant> = {
+      id: userId,
       user_id: userId,
       slug: cleanSlug,
       company_name: payload.company_name,

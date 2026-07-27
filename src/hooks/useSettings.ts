@@ -9,6 +9,7 @@ const EMPTY: AppSettings = {
   company_name:    '',
   logo_url:        '',
   allow_50_quota:  true,
+  theme_color:     'orange',
 }
 
 export function useSettings() {

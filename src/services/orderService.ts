@@ -4,14 +4,17 @@ import { customerService } from './customerService'
 import type { Order, CreateOrderPayload, PaymentMethod } from '@/types'
 
 export const orderService = {
-  async getAll(raffleId?: string): Promise<Order[]> {
+  async getAll(raffleId?: string, tenantId?: string | null): Promise<Order[]> {
     let query = supabase
       .from('orders')
-      .select('*, tickets(*)')
+      .select('*, tickets(*), raffles(slug, name)')
       .order('created_at', { ascending: false })
 
     if (raffleId) {
       query = query.eq('raffle_id', raffleId)
+    }
+    if (tenantId) {
+      query = query.eq('tenant_id', tenantId)
     }
 
     const { data, error } = await query
@@ -30,10 +33,27 @@ export const orderService = {
   },
 
   async create(payload: CreateOrderPayload): Promise<Order> {
+    // Resolve o tenant_id: do payload ou buscando da rifa correspondente
+    let tenantId = payload.tenant_id ?? null
+    if (!tenantId && payload.raffle_id) {
+      try {
+        const { data: raffle } = await supabase
+          .from('raffles')
+          .select('tenant_id')
+          .eq('id', payload.raffle_id)
+          .maybeSingle()
+        if (raffle?.tenant_id) {
+          tenantId = raffle.tenant_id
+        }
+      } catch (err) {
+        console.warn('[OrderService] Não foi possível buscar tenant_id da rifa:', err)
+      }
+    }
+
     // 1. Upsert customer no CRM (cria ou atualiza nome pelo WhatsApp).
     //    Isolado em try/catch: uma falha no CRM nunca deve bloquear o pedido.
     try {
-      await customerService.upsert(payload.customer_name, payload.customer_whatsapp)
+      await customerService.upsert(payload.customer_name, payload.customer_whatsapp, tenantId)
     } catch (crmError) {
       // Loga para diagnóstico mas não interrompe o fluxo de compra
       console.warn('[CRM] Falha ao registrar cliente automaticamente:', crmError)
@@ -43,6 +63,7 @@ export const orderService = {
     const { data: order, error: orderError } = await supabase
       .from('orders')
       .insert({
+        tenant_id: tenantId,
         customer_name: payload.customer_name,
         customer_whatsapp: payload.customer_whatsapp,
         raffle_id: payload.raffle_id,
@@ -72,11 +93,15 @@ export const orderService = {
     return order
   },
 
-  async confirm(orderId: string): Promise<void> {
-    const { error } = await supabase
+  async confirm(orderId: string, tenantId?: string | null): Promise<void> {
+    let query = supabase
       .from('orders')
       .update({ status: 'confirmed', payment_pending: false })
       .eq('id', orderId)
+
+    if (tenantId) query = query.eq('tenant_id', tenantId)
+
+    const { error } = await query
     if (error) throw error
     await ticketService.confirmTickets(orderId)
   },
@@ -86,9 +111,9 @@ export const orderService = {
    * - 'pix' / 'dinheiro' → payment_pending = false (entra no financeiro imediatamente)
    * - 'a_prazo'           → payment_pending = true  (fica fora do financeiro até ser pago)
    */
-  async confirmWithPayment(orderId: string, method: PaymentMethod): Promise<void> {
+  async confirmWithPayment(orderId: string, method: PaymentMethod, tenantId?: string | null): Promise<void> {
     const isPending = method === 'a_prazo'
-    const { error } = await supabase
+    let query = supabase
       .from('orders')
       .update({
         status:         'confirmed',
@@ -96,6 +121,10 @@ export const orderService = {
         payment_method:  method,
       })
       .eq('id', orderId)
+
+    if (tenantId) query = query.eq('tenant_id', tenantId)
+
+    const { error } = await query
     if (error) throw error
     await ticketService.confirmTickets(orderId)
   },
@@ -105,11 +134,15 @@ export const orderService = {
    * - Número fica confirmado (reservado)
    * - payment_pending = true (cliente ainda não pagou)
    */
-  async confirmCredit(orderId: string): Promise<void> {
-    const { error } = await supabase
+  async confirmCredit(orderId: string, tenantId?: string | null): Promise<void> {
+    let query = supabase
       .from('orders')
       .update({ status: 'confirmed', payment_pending: true })
       .eq('id', orderId)
+
+    if (tenantId) query = query.eq('tenant_id', tenantId)
+
+    const { error } = await query
     if (error) throw error
     await ticketService.confirmTickets(orderId)
   },
@@ -117,20 +150,28 @@ export const orderService = {
   /**
    * Marca um pedido fiado como pago (limpa payment_pending).
    */
-  async markAsPaid(orderId: string): Promise<void> {
-    const { error } = await supabase
+  async markAsPaid(orderId: string, tenantId?: string | null): Promise<void> {
+    let query = supabase
       .from('orders')
       .update({ payment_pending: false })
       .eq('id', orderId)
+
+    if (tenantId) query = query.eq('tenant_id', tenantId)
+
+    const { error } = await query
     if (error) throw error
   },
 
-  async cancel(orderId: string): Promise<void> {
+  async cancel(orderId: string, tenantId?: string | null): Promise<void> {
     await ticketService.releaseTickets(orderId)
-    const { error } = await supabase
+    let query = supabase
       .from('orders')
       .update({ status: 'canceled' })
       .eq('id', orderId)
+
+    if (tenantId) query = query.eq('tenant_id', tenantId)
+
+    const { error } = await query
     if (error) throw error
   },
 }

@@ -11,77 +11,103 @@ export const customerService = {
    *   1. Tenta upsert nativo do Supabase.
    *   2. Se falhar (constraint anônima, RLS, etc.), faz select + insert/update manual.
    */
-  async upsert(name: string, whatsapp: string): Promise<Customer> {
+  async upsert(name: string, whatsapp: string, tenantId?: string | null): Promise<Customer> {
     // Garante que o whatsapp está normalizado (apenas dígitos)
     const normalizedWhatsapp = whatsapp.replace(/\D/g, '')
     const trimmedName = name.trim()
     const now = new Date().toISOString()
 
-    // Tentativa 1 — upsert nativo
-    const { data, error } = await supabase
-      .from('customers')
-      .upsert(
-        { name: trimmedName, whatsapp: normalizedWhatsapp, updated_at: now },
-        { onConflict: 'whatsapp', ignoreDuplicates: false }
-      )
-      .select()
-      .single()
-
-    if (!error && data) return data
-
-    // Tentativa 2 — fallback manual: verifica se já existe e insere ou atualiza
-    const { data: existing } = await supabase
+    // 1. Verifica se já existe um cliente com este WhatsApp para o MESMO TENANT
+    let existingQuery = supabase
       .from('customers')
       .select('*')
       .eq('whatsapp', normalizedWhatsapp)
-      .maybeSingle()
+
+    if (tenantId) {
+      existingQuery = existingQuery.eq('tenant_id', tenantId)
+    }
+
+    const { data: existing } = await existingQuery.maybeSingle()
 
     if (existing) {
-      // Atualiza o nome mantendo as notas do operador
+      // Se existe no mesmo tenant, atualiza o nome mantendo as notas do operador
       const { data: updated, error: updateError } = await supabase
         .from('customers')
         .update({ name: trimmedName, updated_at: now })
-        .eq('whatsapp', normalizedWhatsapp)
+        .eq('id', existing.id)
         .select()
         .single()
-      if (updateError) throw updateError
-      return updated
+
+      if (!updateError && updated) return updated
+      return existing
     }
 
-    // Não existe: insere como novo cliente
+    // 2. Não existe no tenant: insere novo cliente com tenantId (se fornecido)
+    const insertData: Record<string, unknown> = {
+      name: trimmedName,
+      whatsapp: normalizedWhatsapp,
+    }
+    if (tenantId) {
+      insertData.tenant_id = tenantId
+    }
+
     const { data: created, error: insertError } = await supabase
       .from('customers')
-      .insert({ name: trimmedName, whatsapp: normalizedWhatsapp })
+      .insert(insertData)
       .select()
       .single()
 
-    if (insertError) throw insertError
-    return created
+    if (!insertError && created) return created
+
+    // Fallback de segurança contra condição de corrida
+    let retryQuery = supabase
+      .from('customers')
+      .select('*')
+      .eq('whatsapp', normalizedWhatsapp)
+
+    if (tenantId) {
+      retryQuery = retryQuery.eq('tenant_id', tenantId)
+    }
+
+    const { data: retry } = await retryQuery.maybeSingle()
+
+    if (retry) return retry
+
+    throw insertError || new Error('Falha ao cadastrar cliente no CRM.')
   },
 
   /**
    * Cria um cliente manualmente pelo operador (CRM).
-   * Lança erro se o WhatsApp já estiver cadastrado.
+   * Lança erro se o WhatsApp já estiver cadastrado no mesmo tenant.
    */
   async create(payload: CreateCustomerPayload): Promise<Customer> {
-    // Verifica duplicata antes de inserir para dar mensagem clara
-    const existing = await supabase
+    let duplicateQuery = supabase
       .from('customers')
       .select('id')
       .eq('whatsapp', payload.whatsapp.replace(/\D/g, ''))
-      .maybeSingle()
+
+    if (payload.tenant_id) {
+      duplicateQuery = duplicateQuery.eq('tenant_id', payload.tenant_id)
+    }
+
+    const existing = await duplicateQuery.maybeSingle()
 
     if (existing.data) {
-      throw new Error('Já existe um cliente com esse número de WhatsApp.')
+      throw new Error('Já existe um cliente com esse número de WhatsApp nesta conta.')
+    }
+
+    const insertData: Record<string, unknown> = {
+      name:     payload.name.trim(),
+      whatsapp: payload.whatsapp.replace(/\D/g, ''),
+      notes:    payload.notes?.trim() ?? null,
+    }
+    if (payload.tenant_id) {
+      insertData.tenant_id = payload.tenant_id
     }
 
     const { data, error } = await supabase
       .from('customers')
-      .insert({
-        name:     payload.name.trim(),
-        whatsapp: payload.whatsapp.replace(/\D/g, ''),
-        notes:    payload.notes?.trim() ?? null,
-      })
+      .insert(insertData)
       .select()
       .single()
 
@@ -122,12 +148,17 @@ export const customerService = {
     if (error) throw error
   },
 
-  async getAll(): Promise<Customer[]> {
-    const { data, error } = await supabase
+  async getAll(tenantId?: string | null): Promise<Customer[]> {
+    let query = supabase
       .from('customers')
       .select('*')
       .order('created_at', { ascending: false })
 
+    if (tenantId) {
+      query = query.eq('tenant_id', tenantId)
+    }
+
+    const { data, error } = await query
     if (error) throw error
     return data ?? []
   },
@@ -225,23 +256,23 @@ export const customerService = {
   },
 
   async getCRMList(tenantId?: string | null): Promise<Customer[]> {
-    // 1. Busca todos os clientes filtrados por tenant
+    // 1. Busca clientes cadastrados filtrados por tenant
     let custQuery = supabase
       .from('customers')
       .select('*')
       .order('created_at', { ascending: false })
     if (tenantId) custQuery = custQuery.eq('tenant_id', tenantId)
 
-    const { data: customers, error: custErr } = await custQuery
+    const { data: rawCustomers, error: custErr } = await custQuery
     if (custErr) throw custErr
-    if (!customers || customers.length === 0) return []
 
-    // 2. Busca todos os pedidos filtrados por tenant
+    // 2. Busca todos os pedidos do tenant (com FK de raffles e tickets)
     let ordQuery = supabase
       .from('orders')
       .select(`
         id,
         raffle_id,
+        customer_name,
         customer_whatsapp,
         total_amount,
         status,
@@ -260,31 +291,65 @@ export const customerService = {
     const ordersByWhatsapp = new Map<string, typeof orders>()
     for (const order of orders ?? []) {
       const key = (order.customer_whatsapp ?? '').replace(/\D/g, '')
+      if (!key) continue
       if (!ordersByWhatsapp.has(key)) ordersByWhatsapp.set(key, [])
       ordersByWhatsapp.get(key)!.push(order)
     }
 
-    // 4. Monta a lista de clientes com os pedidos agrupados
-    return customers
-      .map((c) => {
-        const key = (c.whatsapp ?? '').replace(/\D/g, '')
-        const customerOrders = ordersByWhatsapp.get(key) ?? []
-        return {
-          ...c,
-          orders: customerOrders.map((o) => ({
+    // Mapa final de clientes por whatsapp (evita duplicidade)
+    const customerMap = new Map<string, Customer>()
+
+    // Popula clientes da tabela public.customers
+    for (const c of rawCustomers ?? []) {
+      const key = (c.whatsapp ?? '').replace(/\D/g, '')
+      if (!key) continue
+      const customerOrders = ordersByWhatsapp.get(key) ?? []
+      customerMap.set(key, {
+        ...c,
+        orders: customerOrders.map((o) => ({
+          id:             o.id,
+          raffle_id:      o.raffle_id,
+          raffle_name:    (o.raffles as unknown as { name: string } | null)?.name ?? undefined,
+          total_amount:   Number(o.total_amount),
+          status:         o.status as import('@/types').OrderStatus,
+          payment_pending: (o.payment_pending as boolean) ?? false,
+          created_at:     o.created_at,
+          ticket_numbers: ((o.tickets ?? []) as { number: number }[])
+            .map((t) => t.number)
+            .sort((a, b) => a - b),
+        })),
+      })
+    }
+
+    // Garante que pedidos cujos clientes não estavam cadastrados na tabela customers também apareçam no CRM
+    for (const [key, cOrders] of ordersByWhatsapp.entries()) {
+      if (!customerMap.has(key) && cOrders.length > 0) {
+        const first = cOrders[0]
+        customerMap.set(key, {
+          id:         first.id,
+          name:       first.customer_name || 'Cliente',
+          whatsapp:   key,
+          notes:      null,
+          created_at: first.created_at,
+          updated_at: first.created_at,
+          tenant_id:  tenantId ?? null,
+          orders: cOrders.map((o) => ({
             id:             o.id,
             raffle_id:      o.raffle_id,
             raffle_name:    (o.raffles as unknown as { name: string } | null)?.name ?? undefined,
             total_amount:   Number(o.total_amount),
-            status:         o.status,
+            status:         o.status as import('@/types').OrderStatus,
             payment_pending: (o.payment_pending as boolean) ?? false,
             created_at:     o.created_at,
             ticket_numbers: ((o.tickets ?? []) as { number: number }[])
               .map((t) => t.number)
               .sort((a, b) => a - b),
           })),
-        } as Customer
-      })
+        })
+      }
+    }
+
+    return Array.from(customerMap.values())
       .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', 'pt-BR'))
   },
 

@@ -38,10 +38,10 @@ export function useCRM() {
 
   // ── Criar cliente manualmente ─────────────────────────────
   const createCustomer = useCallback(async (payload: CreateCustomerPayload): Promise<Customer> => {
-    const customer = await customerService.create(payload)
+    const customer = await customerService.create({ ...payload, tenant_id: tenantId })
     setCustomers((prev) => [{ ...customer, orders: [] }, ...prev])
     return customer
-  }, [])
+  }, [tenantId])
 
   // ── Editar cliente ─────────────────────────────────────────
   const updateCustomer = useCallback(async (id: string, payload: UpdateCustomerPayload): Promise<Customer> => {

@@ -140,7 +140,7 @@ export function useOperator() {
       if (existing) {
         customer = await customerService.update(existing.id, { name, notes })
       } else {
-        customer = await customerService.create({ name, whatsapp, notes })
+        customer = await customerService.create({ name, whatsapp, notes, tenant_id: selectedRaffle?.tenant_id })
       }
 
       setSelectedCustomer(customer)
@@ -172,6 +172,7 @@ export function useOperator() {
       }, 0)
 
       const payload: CreateOrderPayload = {
+        tenant_id:         selectedRaffle.tenant_id,
         customer_name:     selectedCustomer.name,
         customer_whatsapp: selectedCustomer.whatsapp,
         raffle_id:         selectedRaffle.id,
@@ -224,6 +225,7 @@ export function useOperator() {
       }, 0)
 
       const payload: CreateOrderPayload = {
+        tenant_id:         selectedRaffle.tenant_id,
         customer_name:     selectedCustomer.name,
         customer_whatsapp: selectedCustomer.whatsapp,
         raffle_id:         selectedRaffle.id,

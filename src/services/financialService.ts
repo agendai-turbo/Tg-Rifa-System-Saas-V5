@@ -91,18 +91,25 @@ export const financialService = {
    */
   async getPeriodFinancial(
     startDate: Date,
-    endDate: Date
+    endDate: Date,
+    tenantId?: string | null
   ): Promise<PeriodFinancialSummary> {
     const from = startOfDay(startDate)
     const to   = endOfDay(endDate)
 
-    // Pedidos confirmados no período (incluindo fiados)
-    const { data: orders, error: ordersErr } = await supabase
+    // Pedidos confirmados no período (incluindo fiados) filtrados por tenant
+    let ordersQuery = supabase
       .from('orders')
       .select('id, raffle_id, total_amount, created_at')
       .eq('status', 'confirmed')
       .gte('created_at', from)
       .lte('created_at', to)
+
+    if (tenantId) {
+      ordersQuery = ordersQuery.eq('tenant_id', tenantId)
+    }
+
+    const { data: orders, error: ordersErr } = await ordersQuery
 
     if (ordersErr) throw ordersErr
 
@@ -182,17 +189,17 @@ export const financialService = {
       const raffle  = raffleMap.get(raffleId)!
       const agg     = byRaffleMap.get(raffleId) ?? { revenue: 0, count: 0, ticketCount: 0 }
       const grossRevenue    = agg.revenue
-      const prizeDeduction  = Number(raffle.prize_value ?? 0)
+      const prizeDeduction  = Number(raffle?.prize_value ?? 0)
       const netProfit       = grossRevenue - prizeDeduction
       const soldCount       = agg.ticketCount
 
       return {
         raffle_id:       raffleId,
-        raffle_name:     raffle.name,
-        draw_date:       raffle.draw_date,
-        total_numbers:   raffle.total_numbers,
-        ticket_price:    Number(raffle.ticket_price),
-        prize_value:     raffle.prize_value ? Number(raffle.prize_value) : null,
+        raffle_name:     raffle?.name ?? 'Rifa',
+        draw_date:       raffle?.draw_date ?? '',
+        total_numbers:   raffle?.total_numbers ?? 0,
+        ticket_price:    Number(raffle?.ticket_price ?? 0),
+        prize_value:     raffle?.prize_value ? Number(raffle.prize_value) : null,
         sold_count:      soldCount,
         gross_revenue:   grossRevenue,
         prize_deduction: prizeDeduction,
@@ -217,23 +224,23 @@ export const financialService = {
 
   // ── Atalhos de período ──────────────────────────────────────
 
-  async getToday(): Promise<PeriodFinancialSummary> {
+  async getToday(tenantId?: string | null): Promise<PeriodFinancialSummary> {
     const now = new Date()
-    return this.getPeriodFinancial(now, now)
+    return this.getPeriodFinancial(now, now, tenantId)
   },
 
-  async getThisWeek(): Promise<PeriodFinancialSummary> {
+  async getThisWeek(tenantId?: string | null): Promise<PeriodFinancialSummary> {
     const now   = new Date()
     const start = new Date(now)
     // domingo = 0, segunda = 1 … sábado = 6  → começa na segunda-feira
     const dayOfWeek = now.getDay() === 0 ? 6 : now.getDay() - 1
     start.setDate(now.getDate() - dayOfWeek)
-    return this.getPeriodFinancial(start, now)
+    return this.getPeriodFinancial(start, now, tenantId)
   },
 
-  async getThisMonth(): Promise<PeriodFinancialSummary> {
+  async getThisMonth(tenantId?: string | null): Promise<PeriodFinancialSummary> {
     const now   = new Date()
     const start = new Date(now.getFullYear(), now.getMonth(), 1)
-    return this.getPeriodFinancial(start, now)
+    return this.getPeriodFinancial(start, now, tenantId)
   },
 }

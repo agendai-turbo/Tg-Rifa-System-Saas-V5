@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useParams, Navigate, Link } from 'react-router-dom'
-import { Trophy, ArrowRight, AlertCircle } from 'lucide-react'
+import { ArrowRight, AlertCircle } from 'lucide-react'
 import { useRaffle } from '@/hooks/useRaffle'
 import { useTickets } from '@/hooks/useTickets'
 import { useOrders } from '@/hooks/useOrders'
@@ -141,6 +141,7 @@ export function RafflePage() {
 
   const handleCheckout = async (name: string, whatsapp: string) => {
     const order = await createOrder({
+      tenant_id: raffle.tenant_id,
       customer_name: name,
       customer_whatsapp: whatsapp,
       raffle_id: raffle.id,
@@ -175,9 +176,6 @@ export function RafflePage() {
             />
           </div>
         )}
-        <div className="w-12 h-12 gradient-accent rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-accent">
-          <Trophy className="w-6 h-6 text-white" strokeWidth={1.75} />
-        </div>
         <h1 className="text-[20px] sm:text-[24px] md:text-[28px] font-bold tracking-tight text-foreground mb-1 break-words">
           {raffle.name}
         </h1>

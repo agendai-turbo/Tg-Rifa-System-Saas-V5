@@ -7,6 +7,7 @@ import { RaffleDashboardModal } from '@/components/admin/RaffleDashboardModal'
 import { RaffleHistoryModal }   from '@/components/admin/RaffleHistoryModal'
 import { RaffleFinancialModal } from '@/components/admin/RaffleFinancialModal'
 import { useRaffles, useFinishedRaffles, useTrashRaffles } from '@/hooks/useRaffle'
+import { useTenantContext }     from '@/context/TenantContext'
 import { raffleService }        from '@/services/raffleService'
 import { Button }  from '@/components/ui/button'
 import { Badge }   from '@/components/ui/badge'
@@ -35,6 +36,7 @@ function daysLeftInTrash(deletedAt: string): number {
 }
 
 export function RafflesPage() {
+  const { tenantSlug } = useTenantContext()
   const { raffles, loading, error, refresh } = useRaffles()
 
   // ── Histórico (ações encerradas) ──────────────────────────────
@@ -377,7 +379,7 @@ export function RafflesPage() {
                       {raffle.image_url ? 'Foto' : 'Add foto'}
                     </Button>
                     <Button asChild variant="outline" size="sm">
-                      <Link to={`/rifa/${raffle.slug ?? raffle.id}`} target="_blank" rel="noopener noreferrer">
+                      <Link to={`/${tenantSlug ?? 'nilda'}/rifa/${raffle.slug ?? raffle.id}`} target="_blank" rel="noopener noreferrer">
                         <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.75} />
                       </Link>
                     </Button>

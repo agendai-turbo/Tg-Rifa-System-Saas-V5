@@ -84,8 +84,12 @@ export function CreateRaffleForm({ onCreated }: CreateRaffleFormProps) {
 
       // 2. Upload de imagem se selecionada
       if (imageFile) {
-        const imageUrl = await raffleService.uploadImage(raffle.id, imageFile)
-        await raffleService.update(raffle.id, { image_url: imageUrl })
+        try {
+          const imageUrl = await raffleService.uploadImage(raffle.id, imageFile)
+          await raffleService.update(raffle.id, { image_url: imageUrl })
+        } catch (imgError: any) {
+          console.warn('⚠️ Não foi possível fazer upload da foto da rifa (verifique as permissões RLS do Storage):', imgError)
+        }
       }
 
       // 3. Gera os tickets com o tenant_id da tenance
