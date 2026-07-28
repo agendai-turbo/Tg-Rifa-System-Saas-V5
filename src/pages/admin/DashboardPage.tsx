@@ -424,9 +424,12 @@ function GlobalSummaryAccordion() {
                   <p className="text-[18px] font-bold text-foreground">{currentSummary.sold_tickets}</p>
                 </div>
                 <div className="rounded-xl border border-white/8 bg-card p-3 space-y-1">
-                  <p className="text-[10px] text-muted-foreground font-semibold uppercase">Lucro Líquido</p>
+                  <p className="text-[10px] text-muted-foreground font-semibold uppercase">
+                    {currentSummary.prize_deduction > 0 ? 'Lucro Líquido' : 'Saldo de Entradas'}
+                  </p>
                   <p className={`text-[18px] font-bold ${currentSummary.net_profit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                    {formatCurrency(currentSummary.net_profit)}
+                    {currentSummary.net_profit >= 0 ? (currentSummary.prize_deduction > 0 ? '' : '+ ') : '- '}
+                    {formatCurrency(Math.abs(currentSummary.net_profit))}
                   </p>
                 </div>
               </div>
@@ -436,17 +439,25 @@ function GlobalSummaryAccordion() {
                 <div className="space-y-1.5 pt-2">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Por Ação no Período</p>
                   <div className="space-y-1">
-                    {currentSummary.by_raffle.map((r) => (
-                      <div key={r.raffle_id} className="flex items-center justify-between px-3 py-2 rounded-lg border border-white/5 bg-card text-[12px]">
-                        <span className="font-medium text-foreground truncate">{r.raffle_name}</span>
-                        <div className="flex items-center gap-3 shrink-0">
-                          <span className="text-muted-foreground">{r.sold_count} nºs</span>
-                          <span className={`font-bold ${r.is_profit ? 'text-emerald-400' : 'text-red-400'}`}>
-                            {formatCurrency(r.net_profit)}
-                          </span>
+                    {currentSummary.by_raffle.map((r) => {
+                      const isClosed = r.status === 'closed'
+                      return (
+                        <div key={r.raffle_id} className="flex items-center justify-between px-3 py-2 rounded-lg border border-white/5 bg-card text-[12px]">
+                          <div className="flex items-center gap-2 truncate flex-1">
+                            <span className="font-medium text-foreground truncate">{r.raffle_name}</span>
+                            <Badge variant={isClosed ? "secondary" : "success"} className="text-[9px] shrink-0 py-0 px-1.5">
+                              {isClosed ? 'Encerrada' : 'Ativa'}
+                            </Badge>
+                          </div>
+                          <div className="flex items-center gap-3 shrink-0">
+                            <span className="text-muted-foreground">{r.sold_count} nºs</span>
+                            <span className={`font-bold ${r.is_profit ? 'text-emerald-400' : 'text-red-400'}`}>
+                              {isClosed ? (r.is_profit ? '' : '- ') : '+ '}{formatCurrency(Math.abs(r.net_profit))}
+                            </span>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 </div>
               )}

@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react'
 import { useParams, Navigate, Link } from 'react-router-dom'
-import { ArrowRight, AlertCircle } from 'lucide-react'
+import { ArrowRight, AlertCircle, Share2 } from 'lucide-react'
 import { useRaffle } from '@/hooks/useRaffle'
 import { useTickets } from '@/hooks/useTickets'
 import { useOrders } from '@/hooks/useOrders'
+import { useAffiliateRef } from '@/hooks/useAffiliateRef'
 import { useSettingsContext } from '@/context/SettingsContext'
 import { TicketGrid } from '@/components/raffle/TicketGrid'
 import { TicketLegend } from '@/components/raffle/TicketLegend'
@@ -22,6 +23,7 @@ export function RafflePage() {
   const { tickets, loading: ticketsLoading, selectedNumbers, toggleNumber, clearSelection, quotaMap, setNumberQuota } =
     useTickets(raffle?.id ?? '')
   const { createOrder } = useOrders(raffle?.id)
+  const { affiliateSlug, affiliateId, affiliate } = useAffiliateRef(raffle?.tenant_id)
   const { settings: contextSettings } = useSettingsContext()
   const [raffleSettings, setRaffleSettings] = useState<AppSettings | null>(null)
 
@@ -151,6 +153,8 @@ export function RafflePage() {
         return sum + raffle.ticket_price * (quota / 100)
       }, 0),
       quota_map: quotaMap,
+      affiliate_id: affiliateId,
+      affiliate_slug: affiliateSlug,
     })
     setPixModal({ open: true, order, numbers: [...selectedNumbers] })
     clearSelection()
@@ -165,6 +169,13 @@ export function RafflePage() {
 
       {/* ── Hero ── */}
       <div className="relative pt-10 pb-8 px-4 text-center">
+        {affiliate && (
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 mb-4 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-medium animate-in fade-in slide-in-from-top-2 duration-300">
+            <Share2 className="w-3.5 h-3.5" />
+            <span>Indicado por <strong>{affiliate.name}</strong></span>
+          </div>
+        )}
+
         {/* Imagem da rifa (acima do título, apenas se existir) */}
         {raffle.image_url && (
           <div className="max-w-2xl mx-auto mb-6 rounded-2xl overflow-hidden border border-white/8 shadow-card">

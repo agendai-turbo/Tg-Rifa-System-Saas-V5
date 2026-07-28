@@ -17,14 +17,52 @@ export const drawService = {
    * Registra um número sorteado e busca o ganhador imediatamente.
    */
   async registerAndFind(raffleId: string, number: number): Promise<DrawResult> {
-    // 1. Insere o número sorteado
-    const { data: draw, error: drawError } = await supabase
+    // 1. Verifica se já foi sorteado este número para esta rifa
+    const { data: existing } = await supabase
       .from('raffle_draw_numbers')
-      .upsert({ raffle_id: raffleId, number }, { onConflict: 'raffle_id,number' })
-      .select()
-      .single()
+      .select('*')
+      .eq('raffle_id', raffleId)
+      .eq('number', number)
+      .maybeSingle()
 
-    if (drawError) throw drawError
+    let draw: DrawNumber | null = existing
+
+    if (!draw) {
+      // Tenta inserir o número sorteado
+      const { data: created, error: insertError } = await supabase
+        .from('raffle_draw_numbers')
+        .insert({ raffle_id: raffleId, number })
+        .select()
+        .single()
+
+      if (!insertError && created) {
+        draw = created
+      } else {
+        // Fallback em caso de condição de corrida (já inserido por outra sessão)
+        const { data: retry } = await supabase
+          .from('raffle_draw_numbers')
+          .select('*')
+          .eq('raffle_id', raffleId)
+          .eq('number', number)
+          .maybeSingle()
+
+        if (retry) {
+          draw = retry
+        } else {
+          console.warn('Não foi possível salvar o número sorteado na tabela raffle_draw_numbers (RLS/permissão):', insertError)
+          draw = {
+            id: `temp-${Date.now()}`,
+            raffle_id: raffleId,
+            number,
+            drawn_at: new Date().toISOString(),
+          }
+        }
+      }
+    }
+
+    if (!draw) {
+      throw new Error('Falha ao obter número sorteado.')
+    }
 
     // 2. Busca o ticket com esse número nessa rifa (confirmed ou pending)
     const { data: ticket, error: ticketError } = await supabase

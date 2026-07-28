@@ -66,41 +66,53 @@ function BuyerPopover({ number, order, onClose }: BuyerPopoverProps) {
       const el = popoverRef.current
       if (!el || !el.parentElement) return
 
-      const parentRect = el.parentElement.getBoundingClientRect()
-      const viewport = { width: window.innerWidth, height: window.innerHeight }
-      const popoverWidth = 220
-      const popoverHeight = 150
-      const margin = 16
+      const cellRect = el.parentElement.getBoundingClientRect()
+      // Encontra o container limite do modal (DialogContent) ou fallback para a janela
+      const containerEl = el.closest('[role="dialog"]') || document.body
+      const containerRect = containerEl.getBoundingClientRect()
 
-      // Ajuste horizontal (x)
-      const centeredLeft = parentRect.left + parentRect.width / 2 - popoverWidth / 2
-      const centeredRight = centeredLeft + popoverWidth
+      const popoverWidth = el.offsetWidth || 230
+      const popoverHeight = el.offsetHeight || 150
+      const margin = 12
 
-      if (centeredRight > viewport.width - margin) {
-        el.style.left = 'auto'
-        el.style.right = '0'
-        el.style.transform = 'none'
-      } else if (centeredLeft < margin) {
-        el.style.left = '0'
-        el.style.right = 'auto'
-        el.style.transform = 'none'
-      } else {
-        el.style.left = '50%'
-        el.style.right = 'auto'
-        el.style.transform = 'translateX(-50%)'
+      // Determina as margens máximas permitidas na tela e no container do modal
+      const maxRight = Math.min(containerRect.right - margin, window.innerWidth - margin)
+      const minLeft = Math.max(containerRect.left + margin, margin)
+
+      // 1. Tenta posicionar centralizado em relação à célula
+      let leftInViewport = cellRect.left + cellRect.width / 2 - popoverWidth / 2
+
+      // 2. Se extrapolar a margem direita (ex: número 9 no canto), alinha para dentro do modal
+      if (leftInViewport + popoverWidth > maxRight) {
+        leftInViewport = maxRight - popoverWidth
       }
 
-      // Ajuste vertical (y)
-      if (parentRect.bottom + popoverHeight + 8 > viewport.height - margin) {
+      // 3. Se extrapolar a margem esquerda (ex: número 0 no canto), empurra para dentro
+      if (leftInViewport < minLeft) {
+        leftInViewport = minLeft
+      }
+
+      // Converte o X da viewport para deslocamento relativo à célula pai
+      const relativeLeft = leftInViewport - cellRect.left
+
+      el.style.left = `${relativeLeft}px`
+      el.style.right = 'auto'
+      el.style.transform = 'none'
+
+      // Ajuste vertical (Y): abre para baixo se houver espaço no modal; senão abre para cima
+      const spaceBelow = Math.min(containerRect.bottom, window.innerHeight) - cellRect.bottom
+      const spaceAbove = cellRect.top - Math.max(containerRect.top, 0)
+
+      if (spaceBelow < popoverHeight + margin && spaceAbove > spaceBelow) {
         el.style.top = 'auto'
-        el.style.bottom = 'calc(100% + 8px)'
+        el.style.bottom = 'calc(100% + 6px)'
       } else {
-        el.style.top = 'calc(100% + 8px)'
+        el.style.top = 'calc(100% + 6px)'
         el.style.bottom = 'auto'
       }
     }
 
-    const timer = setTimeout(adjustPosition, 16)
+    const timer = setTimeout(adjustPosition, 0)
     const handleResize = () => setTimeout(adjustPosition, 16)
     window.addEventListener('resize', handleResize)
 

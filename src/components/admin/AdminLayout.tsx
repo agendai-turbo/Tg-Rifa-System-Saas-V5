@@ -1,5 +1,5 @@
 import { Link, useNavigate, useLocation } from 'react-router-dom'
-import { LayoutDashboard, Ticket, Settings, Users, LogOut, Menu, X, Zap, DollarSign, AlertTriangle, ClipboardList, ShieldCheck } from 'lucide-react'
+import { LayoutDashboard, Ticket, Settings, Users, LogOut, Menu, X, Zap, DollarSign, AlertTriangle, ClipboardList, ShieldCheck, Share2 } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { Button }              from '@/components/ui/button'
 import { useAuth }             from '@/hooks/useAuth'
@@ -13,6 +13,7 @@ const navItems = [
   { path: '/raffles',     label: 'Rifas',             icon: Ticket,          accent: false },
   { path: '/operator',    label: 'Modo Operador',     icon: Zap,             accent: false },
   { path: '/crm',         label: 'Clientes (CRM)',    icon: Users,           accent: false },
+  { path: '/affiliates',  label: 'Afiliados',         icon: Share2,          accent: false },
   { path: '/defaulters',  label: 'Inadimplentes',     icon: AlertTriangle,   accent: true  },
   { path: '/financial',   label: 'Financeiro',        icon: DollarSign,      accent: false },
   { path: '/logs',        label: 'Logs de Operação',  icon: ClipboardList,   accent: false },

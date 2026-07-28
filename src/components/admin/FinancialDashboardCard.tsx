@@ -87,7 +87,8 @@ function PeriodPanel({
 
   if (!summary) return null
 
-  const isProfit  = summary.net_profit >= 0
+  const hasClosedDeduction = summary.prize_deduction > 0
+  const isProfit    = summary.net_profit >= 0
   const profitColor = isProfit ? 'text-emerald-400' : 'text-red-400'
   const ProfitIcon  = isProfit ? TrendingUp : TrendingDown
 
@@ -104,7 +105,9 @@ function PeriodPanel({
         <div className={`flex items-center gap-2 ${profitColor}`}>
           <ProfitIcon className="w-4 h-4" strokeWidth={1.75} />
           <span className="text-[12px] font-medium">
-            {isProfit ? 'Lucro Líquido' : 'Prejuízo Líquido'}
+            {hasClosedDeduction
+              ? (isProfit ? 'Lucro Líquido' : 'Prejuízo Líquido')
+              : 'Total Apurado (Entradas em Andamento)'}
           </span>
         </div>
         <span className={`text-[18px] font-bold ${profitColor}`}>
@@ -124,12 +127,14 @@ function PeriodPanel({
           label="Números Vendidos"
           value={String(summary.sold_tickets)}
         />
-        <MetricRow
-          icon={Trophy}
-          label="Prêmios (dedução)"
-          value={`- ${formatCurrency(summary.prize_deduction)}`}
-          color="text-[#F5B92F]"
-        />
+        {summary.prize_deduction > 0 && (
+          <MetricRow
+            icon={Trophy}
+            label="Prêmios (Ações Encerradas)"
+            value={`- ${formatCurrency(summary.prize_deduction)}`}
+            color="text-[#F5B92F]"
+          />
+        )}
       </div>
 
       {/* Rifas no período */}
@@ -139,23 +144,26 @@ function PeriodPanel({
             Por Ação
           </p>
           <div className="space-y-1">
-            {summary.by_raffle.map((r) => (
-              <div
-                key={r.raffle_id}
-                className="rounded-lg border border-white/6 bg-white/2 px-3 py-2 flex items-center justify-between gap-2"
-              >
-                <span className="text-[12px] text-foreground truncate flex-1">
-                  {r.raffle_name}
-                </span>
-                <span
-                  className={`text-[12px] font-semibold shrink-0 ${
-                    r.is_profit ? 'text-emerald-400' : 'text-red-400'
-                  }`}
+            {summary.by_raffle.map((r) => {
+              const isClosed = r.status === 'closed'
+              return (
+                <div
+                  key={r.raffle_id}
+                  className="rounded-lg border border-white/6 bg-white/2 px-3 py-2 flex items-center justify-between gap-2"
                 >
-                  {r.is_profit ? '' : '- '}{formatCurrency(Math.abs(r.net_profit))}
-                </span>
-              </div>
-            ))}
+                  <span className="text-[12px] text-foreground truncate flex-1">
+                    {r.raffle_name}
+                  </span>
+                  <span
+                    className={`text-[12px] font-semibold shrink-0 ${
+                      r.is_profit ? 'text-emerald-400' : 'text-red-400'
+                    }`}
+                  >
+                    {isClosed ? (r.is_profit ? '' : '- ') : '+ '}{formatCurrency(Math.abs(r.net_profit))}
+                  </span>
+                </div>
+              )
+            })}
           </div>
         </div>
       )}

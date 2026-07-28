@@ -54,15 +54,17 @@ export interface RaffleFinancialSummary {
   total_numbers: number
   ticket_price: number
   prize_value: number | null
+  /** Status da ação: 'active' | 'closed' */
+  status: RaffleStatus
   /** Números vendidos (tickets confirmados) */
   sold_count: number
   /** Total arrecadado (apenas pedidos confirmados) */
   gross_revenue: number
-  /** Valor do prêmio deduzido (0 se não informado) */
+  /** Valor do prêmio deduzido (0 se não informado ou se a ação estiver ativa) */
   prize_deduction: number
-  /** Lucro líquido = gross_revenue - prize_deduction */
+  /** Lucro líquido = gross_revenue - prize_deduction (nas ações ativas, equivale a gross_revenue) */
   net_profit: number
-  /** true = lucro, false = prejuízo */
+  /** true = lucro ou entradas em andamento, false = prejuízo */
   is_profit: boolean
 }
 
@@ -95,6 +97,52 @@ export interface Ticket {
   custom_percentage?: number | null
 }
 
+// ── Afiliados & Links de Indicação ────────────────────────────
+export type CommissionType = 'per_ticket' | 'percentage'
+
+export interface Affiliate {
+  id: string
+  tenant_id: string
+  name: string
+  whatsapp: string
+  slug: string
+  commission_type: CommissionType
+  commission_value: number
+  created_at: string
+  updated_at: string
+  // Portal de acesso do afiliado
+  portal_enabled?: boolean
+  portal_email?: string | null
+  portal_password_hash?: string | null
+  // Métricas calculadas para exibição no painel
+  sales_count?: number             // total de bilhetes vendidos em pedidos confirmados
+  total_commission?: number        // total de comissão acumulada a pagar
+  confirmed_orders_count?: number // quantidade de pedidos confirmados
+}
+
+export interface CreateAffiliatePayload {
+  tenant_id?: string | null
+  name: string
+  whatsapp: string
+  slug: string
+  commission_type?: CommissionType
+  commission_value?: number
+  portal_enabled?: boolean
+  portal_email?: string | null
+  portal_password_hash?: string | null
+}
+
+export interface UpdateAffiliatePayload {
+  name?: string
+  whatsapp?: string
+  slug?: string
+  commission_type?: CommissionType
+  commission_value?: number
+  portal_enabled?: boolean
+  portal_email?: string | null
+  portal_password_hash?: string | null
+}
+
 export interface Order {
   id: string
   tenant_id?: string | null
@@ -107,6 +155,8 @@ export interface Order {
   payment_pending: boolean
   /** Método de pagamento selecionado ao confirmar o pedido */
   payment_method: PaymentMethod | null
+  affiliate_id?: string | null
+  affiliate_slug?: string | null
   created_at: string
   tickets?: Ticket[]
 }
@@ -118,6 +168,8 @@ export interface CreateOrderPayload {
   raffle_id: string
   ticket_numbers: number[]
   total_amount: number
+  affiliate_id?: string | null
+  affiliate_slug?: string | null
   /** Mapa de número → cota escolhida. Se ausente, assume 100 para todos. */
   quota_map?: Record<number, TicketQuota>
   /** Mapa de número → valor customizado (em reais) */
@@ -137,6 +189,7 @@ export interface Customer {
   tenant_id?: string | null
   // joined fields
   orders?: CustomerOrder[]
+  origin_affiliate_name?: string | null // Nome do afiliado que indicou este cliente
 }
 
 export interface CustomerOrder {
@@ -149,6 +202,8 @@ export interface CustomerOrder {
   payment_pending?: boolean
   /** Método de pagamento registrado na confirmação */
   payment_method?: PaymentMethod | null
+  affiliate_slug?: string | null
+  affiliate_name?: string | null
   created_at: string
   ticket_numbers: number[]
 }

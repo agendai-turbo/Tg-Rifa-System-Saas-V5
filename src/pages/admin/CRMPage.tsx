@@ -339,6 +339,11 @@ export function CRMPage() {
                               {formatCurrency(totalSpent)}
                             </Badge>
                           )}
+                          {customer.origin_affiliate_name && (
+                            <Badge variant="outline" className="text-[10px] border-emerald-500/30 text-emerald-400 bg-emerald-500/10">
+                              Indicação: {customer.origin_affiliate_name}
+                            </Badge>
+                          )}
                         </div>
 
                         {/* WhatsApp */}

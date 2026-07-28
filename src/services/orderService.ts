@@ -69,6 +69,8 @@ export const orderService = {
         raffle_id: payload.raffle_id,
         total_amount: payload.total_amount,
         status: 'pending',
+        affiliate_id: payload.affiliate_id || null,
+        affiliate_slug: payload.affiliate_slug || null,
       })
       .select()
       .single()

@@ -32,7 +32,7 @@ export const financialService = {
     // Busca a rifa
     const { data: raffle, error: raffleErr } = await supabase
       .from('raffles')
-      .select('id, name, draw_date, total_numbers, ticket_price, prize_value')
+      .select('id, name, draw_date, total_numbers, ticket_price, prize_value, status')
       .eq('id', raffleId)
       .single()
 
@@ -67,8 +67,11 @@ export const financialService = {
         }
       }
     }
-    const prizeDeduction = Number(raffle.prize_value ?? 0)
-    const netProfit = grossRevenue - prizeDeduction
+    const fullPrizeValue = raffle.prize_value ? Number(raffle.prize_value) : null
+    const isClosed = raffle.status === 'closed'
+    // Prêmio só é deduzido se a ação estiver encerrada
+    const prizeDeduction = isClosed ? Number(raffle.prize_value ?? 0) : 0
+    const netProfit = isClosed ? (grossRevenue - Number(raffle.prize_value ?? 0)) : grossRevenue
 
     return {
       raffle_id:       raffle.id,
@@ -76,7 +79,8 @@ export const financialService = {
       draw_date:       raffle.draw_date,
       total_numbers:   raffle.total_numbers,
       ticket_price:    Number(raffle.ticket_price),
-      prize_value:     raffle.prize_value ? Number(raffle.prize_value) : null,
+      prize_value:     fullPrizeValue,
+      status:          raffle.status ?? 'active',
       sold_count:      soldCount,
       gross_revenue:   grossRevenue,
       prize_deduction: prizeDeduction,
@@ -130,7 +134,7 @@ export const financialService = {
     // Busca detalhes das rifas
     const { data: raffles, error: rafflesErr } = await supabase
       .from('raffles')
-      .select('id, name, draw_date, total_numbers, ticket_price, prize_value')
+      .select('id, name, draw_date, total_numbers, ticket_price, prize_value, status')
       .in('id', raffleIds)
 
     if (rafflesErr) throw rafflesErr
@@ -189,8 +193,9 @@ export const financialService = {
       const raffle  = raffleMap.get(raffleId)!
       const agg     = byRaffleMap.get(raffleId) ?? { revenue: 0, count: 0, ticketCount: 0 }
       const grossRevenue    = agg.revenue
-      const prizeDeduction  = Number(raffle?.prize_value ?? 0)
-      const netProfit       = grossRevenue - prizeDeduction
+      const isClosed        = raffle?.status === 'closed'
+      const prizeDeduction  = isClosed ? Number(raffle?.prize_value ?? 0) : 0
+      const netProfit       = isClosed ? (grossRevenue - Number(raffle?.prize_value ?? 0)) : grossRevenue
       const soldCount       = agg.ticketCount
 
       return {
@@ -200,6 +205,7 @@ export const financialService = {
         total_numbers:   raffle?.total_numbers ?? 0,
         ticket_price:    Number(raffle?.ticket_price ?? 0),
         prize_value:     raffle?.prize_value ? Number(raffle.prize_value) : null,
+        status:          raffle?.status ?? 'active',
         sold_count:      soldCount,
         gross_revenue:   grossRevenue,
         prize_deduction: prizeDeduction,

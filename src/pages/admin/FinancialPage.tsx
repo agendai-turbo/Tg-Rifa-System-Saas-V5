@@ -58,6 +58,7 @@ function PeriodPanel({ summary, loading, error }: {
   )
   if (!summary) return null
 
+  const hasClosedDeduction = summary.prize_deduction > 0
   const isProfit    = summary.net_profit >= 0
   const profitColor = isProfit ? 'text-emerald-400' : 'text-red-400'
   const ProfitIcon  = isProfit ? TrendingUp : TrendingDown
@@ -70,7 +71,9 @@ function PeriodPanel({ summary, loading, error }: {
         <div className={`flex items-center gap-2 ${profitColor}`}>
           <ProfitIcon className="w-5 h-5" strokeWidth={1.75} />
           <span className="text-[14px] font-semibold">
-            {isProfit ? 'Lucro Líquido' : 'Prejuízo Líquido'}
+            {hasClosedDeduction
+              ? (isProfit ? 'Resultado (Lucro Líquido)' : 'Resultado (Prejuízo Líquido)')
+              : 'Total Apurado (Entradas em Andamento)'}
           </span>
         </div>
         <span className={`text-[24px] font-bold ${profitColor}`}>
@@ -82,7 +85,9 @@ function PeriodPanel({ summary, loading, error }: {
       <div className="rounded-xl border border-white/6 bg-white/2 px-4 divide-y divide-white/5">
         <MetricRow icon={DollarSign} label="Total Apurado"     value={formatCurrency(summary.gross_revenue)} />
         <MetricRow icon={Hash}       label="Números Vendidos"  value={String(summary.sold_tickets)} />
-        <MetricRow icon={Trophy}     label="Prêmios (dedução)" value={`- ${formatCurrency(summary.prize_deduction)}`} color="text-[#F5B92F]" />
+        {summary.prize_deduction > 0 && (
+          <MetricRow icon={Trophy}     label="Prêmios (Ações Encerradas)" value={`- ${formatCurrency(summary.prize_deduction)}`} color="text-[#F5B92F]" />
+        )}
       </div>
 
       {/* Por ação no período */}
@@ -92,18 +97,26 @@ function PeriodPanel({ summary, loading, error }: {
             Por Ação no Período
           </p>
           <div className="space-y-1.5">
-            {summary.by_raffle.map((r) => (
-              <div key={r.raffle_id}
-                className="rounded-xl border border-white/6 bg-white/2 px-4 py-2.5 flex items-center justify-between gap-3">
-                <span className="text-[13px] text-foreground truncate flex-1">{r.raffle_name}</span>
-                <div className="flex items-center gap-3 shrink-0">
-                  <span className="text-[11px] text-muted-foreground">{r.sold_count} nº</span>
-                  <span className={`text-[13px] font-semibold ${r.is_profit ? 'text-emerald-400' : 'text-red-400'}`}>
-                    {r.is_profit ? '' : '- '}{formatCurrency(Math.abs(r.net_profit))}
-                  </span>
+            {summary.by_raffle.map((r) => {
+              const isClosed = r.status === 'closed'
+              return (
+                <div key={r.raffle_id}
+                  className="rounded-xl border border-white/6 bg-white/2 px-4 py-2.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 truncate flex-1">
+                    <span className="text-[13px] text-foreground truncate">{r.raffle_name}</span>
+                    <Badge variant={isClosed ? "secondary" : "success"} className="text-[9px] shrink-0 py-0 px-1.5">
+                      {isClosed ? 'Encerrada' : 'Ativa'}
+                    </Badge>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span className="text-[11px] text-muted-foreground">{r.sold_count} nº</span>
+                    <span className={`text-[13px] font-semibold ${r.is_profit ? 'text-emerald-400' : 'text-red-400'}`}>
+                      {isClosed ? (r.is_profit ? '' : '- ') : '+ '}{formatCurrency(Math.abs(r.net_profit))}
+                    </span>
+                  </div>
                 </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         </div>
       )}
@@ -179,8 +192,9 @@ function RaffleFinancialDetail({ data, onRefresh }: {
   data: RaffleFinancialSummary
   onRefresh: () => void
 }) {
+  const isClosed    = data.status === 'closed'
   const isProfit    = data.is_profit
-  const profitColor = isProfit ? 'text-emerald-400' : 'text-red-400'
+  const profitColor = isClosed ? (isProfit ? 'text-emerald-400' : 'text-red-400') : 'text-emerald-400'
 
   return (
     <div className="space-y-4">
@@ -191,7 +205,7 @@ function RaffleFinancialDetail({ data, onRefresh }: {
             <DollarSign className="w-3.5 h-3.5" strokeWidth={1.75} />
             <p className="text-[10px] font-medium uppercase tracking-[0.05em]">Total Apurado</p>
           </div>
-          <p className="text-[20px] font-bold text-foreground leading-none">{formatCurrency(data.gross_revenue)}</p>
+          <p className="text-[20px] font-bold text-emerald-400 leading-none">{formatCurrency(data.gross_revenue)}</p>
           <p className="text-[10px] text-muted-foreground">pedidos confirmados</p>
         </div>
         <div className="rounded-xl border border-white/8 bg-white/3 p-4 space-y-1">
@@ -209,9 +223,11 @@ function RaffleFinancialDetail({ data, onRefresh }: {
         <div className="rounded-xl border border-[#F5B92F]/20 bg-[#F5B92F]/5 px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2 text-[#F5B92F]">
             <Trophy className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-            <span className="text-[12px] font-medium">Valor do Prêmio (dedução)</span>
+            <span className="text-[12px] font-medium">
+              Valor do Prêmio {isClosed ? '(deduzido)' : '(deduz no encerramento)'}
+            </span>
           </div>
-          <span className="text-[14px] font-bold text-[#F5B92F]">- {formatCurrency(data.prize_value)}</span>
+          <span className="text-[14px] font-bold text-[#F5B92F]">{formatCurrency(data.prize_value)}</span>
         </div>
       )}
       {data.prize_value === null && (
@@ -223,16 +239,17 @@ function RaffleFinancialDetail({ data, onRefresh }: {
 
       {/* Resultado */}
       <div className={`rounded-xl border px-4 py-3 flex items-center justify-between
-        ${isProfit ? 'bg-emerald-500/8 border-emerald-500/20' : 'bg-red-500/8 border-red-500/20'}`}>
+        ${isClosed
+          ? (isProfit ? 'bg-emerald-500/8 border-emerald-500/20' : 'bg-red-500/8 border-red-500/20')
+          : 'bg-emerald-500/8 border-emerald-500/20'}`}>
         <div className={`flex items-center gap-2 ${profitColor}`}>
-          {isProfit
-            ? <TrendingUp   className="w-4 h-4" strokeWidth={1.75} />
-            : <TrendingDown className="w-4 h-4" strokeWidth={1.75} />
-          }
-          <span className="text-[13px] font-semibold">{isProfit ? 'Lucro' : 'Prejuízo'} da Ação</span>
+          <TrendingUp className="w-4 h-4" strokeWidth={1.75} />
+          <span className="text-[13px] font-semibold">
+            {isClosed ? (isProfit ? 'Lucro Líquido da Ação' : 'Prejuízo Líquido da Ação') : 'Entradas (Ação em Andamento)'}
+          </span>
         </div>
         <span className={`text-[20px] font-bold ${profitColor}`}>
-          {isProfit ? '' : '- '}{formatCurrency(Math.abs(data.net_profit))}
+          {isClosed ? (isProfit ? '' : '- ') : '+ '}{formatCurrency(Math.abs(data.net_profit))}
         </span>
       </div>
 
@@ -240,18 +257,22 @@ function RaffleFinancialDetail({ data, onRefresh }: {
       <div className="rounded-xl border border-white/6 bg-white/2 divide-y divide-white/6 text-[13px]">
         <div className="flex justify-between px-4 py-2.5">
           <span className="text-muted-foreground">Total Apurado</span>
-          <span className="font-semibold text-foreground">{formatCurrency(data.gross_revenue)}</span>
+          <span className="font-semibold text-emerald-400">{formatCurrency(data.gross_revenue)}</span>
         </div>
         {data.prize_value !== null && (
           <div className="flex justify-between px-4 py-2.5">
-            <span className="text-muted-foreground">(-) Prêmio</span>
-            <span className="font-semibold text-[#F5B92F]">- {formatCurrency(data.prize_value)}</span>
+            <span className="text-muted-foreground">{isClosed ? '(-) Prêmio Deduzido' : 'Prêmio da Ação'}</span>
+            <span className="font-semibold text-[#F5B92F]">
+              {isClosed ? '- ' : ''}{formatCurrency(data.prize_value)}
+            </span>
           </div>
         )}
         <div className="flex justify-between px-4 py-2.5">
-          <span className={`font-semibold ${profitColor}`}>{isProfit ? 'Lucro Líquido' : 'Prejuízo Líquido'}</span>
+          <span className={`font-semibold ${profitColor}`}>
+            {isClosed ? (isProfit ? 'Lucro Líquido' : 'Prejuízo Líquido') : 'Saldo de Entradas'}
+          </span>
           <span className={`font-bold ${profitColor}`}>
-            {isProfit ? '' : '- '}{formatCurrency(Math.abs(data.net_profit))}
+            {isClosed ? (isProfit ? '' : '- ') : '+ '}{formatCurrency(Math.abs(data.net_profit))}
           </span>
         </div>
       </div>

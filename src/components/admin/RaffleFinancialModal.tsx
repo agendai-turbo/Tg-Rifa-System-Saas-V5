@@ -30,20 +30,23 @@ import type { Raffle } from '@/types'
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 
-function ProfitBadge({ isProfit, value }: { isProfit: boolean; value: number }) {
-  const color  = isProfit ? 'text-emerald-400' : 'text-red-400'
-  const bg     = isProfit ? 'bg-emerald-500/10 border-emerald-500/20' : 'bg-red-500/10 border-red-500/20'
-  const Icon   = isProfit ? TrendingUp : TrendingDown
-  const label  = isProfit ? 'Lucro' : 'Prejuízo'
+function ProfitBadge({ isProfit, value, status }: { isProfit: boolean; value: number; status?: string }) {
+  const isClosed = status === 'closed'
+  const color    = isClosed ? (isProfit ? 'text-emerald-400' : 'text-red-400') : 'text-emerald-400'
+  const bg       = isClosed
+    ? (isProfit ? 'bg-emerald-500/10 border-emerald-500/20' : 'bg-red-500/10 border-red-500/20')
+    : 'bg-emerald-500/10 border-emerald-500/20'
+  const Icon     = isClosed ? (isProfit ? TrendingUp : TrendingDown) : TrendingUp
+  const label    = isClosed ? (isProfit ? 'Lucro Líquido' : 'Prejuízo Líquido') : 'Entradas (Ação em Andamento)'
 
   return (
     <div className={`rounded-2xl border p-5 text-center ${bg}`}>
       <Icon className={`w-6 h-6 mx-auto mb-2 ${color}`} strokeWidth={1.75} />
       <p className={`text-[11px] font-medium uppercase tracking-[0.05em] mb-1 ${color} opacity-80`}>
-        {label} da Ação
+        {label}
       </p>
       <p className={`text-[32px] font-bold leading-none ${color}`}>
-        {isProfit ? '' : '- '}{formatCurrency(Math.abs(value))}
+        {isClosed ? (isProfit ? '' : '- ') : '+ '}{formatCurrency(Math.abs(value))}
       </p>
     </div>
   )
@@ -59,6 +62,8 @@ interface Props {
 
 export function RaffleFinancialModal({ raffle, open, onClose }: Props) {
   const { data, loading, error, refresh } = useRaffleFinancial(open ? raffle.id : null)
+
+  const isClosed = data?.status === 'closed'
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
@@ -96,7 +101,7 @@ export function RaffleFinancialModal({ raffle, open, onClose }: Props) {
                   <DollarSign className="w-3.5 h-3.5" strokeWidth={1.75} />
                   <p className="text-[10px] font-medium uppercase tracking-[0.05em]">Total Apurado</p>
                 </div>
-                <p className="text-[22px] font-bold text-foreground leading-none">
+                <p className="text-[22px] font-bold text-emerald-400 leading-none">
                   {formatCurrency(data.gross_revenue)}
                 </p>
                 <p className="text-[10px] text-muted-foreground">
@@ -124,10 +129,12 @@ export function RaffleFinancialModal({ raffle, open, onClose }: Props) {
               <div className="rounded-xl border border-[#F5B92F]/20 bg-[#F5B92F]/5 px-4 py-3 flex items-center justify-between">
                 <div className="flex items-center gap-2 text-[#F5B92F]">
                   <Trophy className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-                  <span className="text-[12px] font-medium">Valor do Prêmio (dedução)</span>
+                  <span className="text-[12px] font-medium">
+                    Valor do Prêmio {isClosed ? '(deduzido)' : '(deduz no encerramento)'}
+                  </span>
                 </div>
                 <span className="text-[14px] font-bold text-[#F5B92F]">
-                  - {formatCurrency(data.prize_value)}
+                  {formatCurrency(data.prize_value)}
                 </span>
               </div>
             )}
@@ -145,26 +152,28 @@ export function RaffleFinancialModal({ raffle, open, onClose }: Props) {
             <div className="h-px bg-white/6" />
 
             {/* Resultado final */}
-            <ProfitBadge isProfit={data.is_profit} value={data.net_profit} />
+            <ProfitBadge isProfit={data.is_profit} value={data.net_profit} status={data.status} />
 
             {/* Detalhamento */}
             <div className="rounded-xl border border-white/6 bg-white/2 divide-y divide-white/6 text-[13px]">
               <div className="flex justify-between px-4 py-2.5">
                 <span className="text-muted-foreground">Total Apurado</span>
-                <span className="font-semibold text-foreground">{formatCurrency(data.gross_revenue)}</span>
+                <span className="font-semibold text-emerald-400">{formatCurrency(data.gross_revenue)}</span>
               </div>
               {data.prize_value !== null && (
                 <div className="flex justify-between px-4 py-2.5">
-                  <span className="text-muted-foreground">(-) Prêmio</span>
-                  <span className="font-semibold text-[#F5B92F]">- {formatCurrency(data.prize_value)}</span>
+                  <span className="text-muted-foreground">{isClosed ? '(-) Prêmio Deduzido' : 'Prêmio da Ação'}</span>
+                  <span className="font-semibold text-[#F5B92F]">
+                    {isClosed ? '- ' : ''}{formatCurrency(data.prize_value)}
+                  </span>
                 </div>
               )}
               <div className="flex justify-between px-4 py-2.5">
-                <span className={`font-semibold ${data.is_profit ? 'text-emerald-400' : 'text-red-400'}`}>
-                  {data.is_profit ? 'Lucro Líquido' : 'Prejuízo Líquido'}
+                <span className={`font-semibold ${isClosed ? (data.is_profit ? 'text-emerald-400' : 'text-red-400') : 'text-emerald-400'}`}>
+                  {isClosed ? (data.is_profit ? 'Lucro Líquido' : 'Prejuízo Líquido') : 'Saldo de Entradas'}
                 </span>
-                <span className={`font-bold ${data.is_profit ? 'text-emerald-400' : 'text-red-400'}`}>
-                  {data.is_profit ? '' : '- '}{formatCurrency(Math.abs(data.net_profit))}
+                <span className={`font-bold ${isClosed ? (data.is_profit ? 'text-emerald-400' : 'text-red-400') : 'text-emerald-400'}`}>
+                  {isClosed ? (data.is_profit ? '' : '- ') : '+ '}{formatCurrency(Math.abs(data.net_profit))}
                 </span>
               </div>
             </div>

@@ -277,6 +277,7 @@ export const customerService = {
         total_amount,
         status,
         payment_pending,
+        affiliate_slug,
         created_at,
         tickets(number),
         raffles(name)
@@ -304,8 +305,11 @@ export const customerService = {
       const key = (c.whatsapp ?? '').replace(/\D/g, '')
       if (!key) continue
       const customerOrders = ordersByWhatsapp.get(key) ?? []
+      const firstAffiliateSlug = customerOrders.find((o) => o.affiliate_slug)?.affiliate_slug || null
+
       customerMap.set(key, {
         ...c,
+        origin_affiliate_name: firstAffiliateSlug ? `/${firstAffiliateSlug}` : null,
         orders: customerOrders.map((o) => ({
           id:             o.id,
           raffle_id:      o.raffle_id,
@@ -313,6 +317,7 @@ export const customerService = {
           total_amount:   Number(o.total_amount),
           status:         o.status as import('@/types').OrderStatus,
           payment_pending: (o.payment_pending as boolean) ?? false,
+          affiliate_slug:  o.affiliate_slug,
           created_at:     o.created_at,
           ticket_numbers: ((o.tickets ?? []) as { number: number }[])
             .map((t) => t.number)
@@ -325,6 +330,8 @@ export const customerService = {
     for (const [key, cOrders] of ordersByWhatsapp.entries()) {
       if (!customerMap.has(key) && cOrders.length > 0) {
         const first = cOrders[0]
+        const firstAffiliateSlug = cOrders.find((o) => o.affiliate_slug)?.affiliate_slug || null
+
         customerMap.set(key, {
           id:         first.id,
           name:       first.customer_name || 'Cliente',
@@ -333,6 +340,7 @@ export const customerService = {
           created_at: first.created_at,
           updated_at: first.created_at,
           tenant_id:  tenantId ?? null,
+          origin_affiliate_name: firstAffiliateSlug ? `/${firstAffiliateSlug}` : null,
           orders: cOrders.map((o) => ({
             id:             o.id,
             raffle_id:      o.raffle_id,
@@ -340,6 +348,7 @@ export const customerService = {
             total_amount:   Number(o.total_amount),
             status:         o.status as import('@/types').OrderStatus,
             payment_pending: (o.payment_pending as boolean) ?? false,
+            affiliate_slug:  o.affiliate_slug,
             created_at:     o.created_at,
             ticket_numbers: ((o.tickets ?? []) as { number: number }[])
               .map((t) => t.number)
